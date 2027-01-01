@@ -9,6 +9,10 @@ export type RenderMode = (typeof RENDER_MODES)[number];
 export const VIEW_CONTEXTS = ["studio-backdrop", "lifestyle-scene"] as const;
 export type ViewContext = (typeof VIEW_CONTEXTS)[number];
 
+/** Camera coverage mode for a draft (Phase 5 draft settings). */
+export const VIEW_ANGLE_MODES = ["single-hero", "front-side", "turnaround"] as const;
+export type ViewAngleMode = (typeof VIEW_ANGLE_MODES)[number];
+
 /** Creative freedom levels (spec 2.3). "strict" is the default. */
 export const CREATIVE_FREEDOM_LEVELS = ["strict", "subtle", "balanced", "expressive"] as const;
 export type CreativeFreedom = (typeof CREATIVE_FREEDOM_LEVELS)[number];
@@ -17,15 +21,18 @@ export type CreativeFreedom = (typeof CREATIVE_FREEDOM_LEVELS)[number];
 export interface StylePreset {
   renderMode: RenderMode;
   viewContext: ViewContext;
+  viewAngleMode: ViewAngleMode;
   creativeFreedom: CreativeFreedom;
-  /** Backdrop color (studio) or scene key (lifestyle). */
+  /** Backdrop/lighting preset key (e.g. "warm-linen", "neutral-gray", "atelier-table"). */
   backdrop?: string;
 }
 
 export const DEFAULT_STYLE_PRESET: StylePreset = {
   renderMode: "photoreal",
   viewContext: "studio-backdrop",
+  viewAngleMode: "single-hero",
   creativeFreedom: "strict",
+  backdrop: "warm-linen",
 };
 
 /** One blueprint zone -> one material swatch. */
@@ -39,6 +46,8 @@ export interface ZoneMaterialMapping {
 export interface ProjectReference {
   referenceId: Id;
   role: ReferenceRole;
+  /** Marks the primary hero silhouette reference when multiple references are selected. */
+  isPrimary?: boolean;
   pins: PinAnnotation[];
 }
 

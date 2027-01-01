@@ -6,10 +6,12 @@ import type { Id, IsoDateString, PaletteColor, QuantityUnit } from "./common";
  */
 export const MATERIAL_TYPES = [
   "fabric",
+  "canvas",
+  "denim",
+  "lining",
   "interfacing",
   "trim",
   "thread",
-  "hardware",
   "wood",
   "wood-veneer",
   "stain",
@@ -18,6 +20,7 @@ export const MATERIAL_TYPES = [
   "glaze",
   "stone",
   "metal",
+  "hardware",
   "other",
 ] as const;
 export type MaterialType = (typeof MATERIAL_TYPES)[number];
@@ -34,6 +37,10 @@ export const MATERIAL_FINISHES = [
 ] as const;
 export type MaterialFinish = (typeof MATERIAL_FINISHES)[number];
 
+/** Quick inventory availability state for maker materials. */
+export const MATERIAL_STOCK_STATUSES = ["in-stock", "low", "out-of-stock"] as const;
+export type MaterialStockStatus = (typeof MATERIAL_STOCK_STATUSES)[number];
+
 /** A photographed material the maker has on hand. */
 export interface MaterialSwatch {
   id: Id;
@@ -46,6 +53,16 @@ export interface MaterialSwatch {
   textureNotes: string;
   quantityOnHand: number;
   unit: QuantityUnit;
+  stockStatus: MaterialStockStatus;
   photoUrl: string;
+  /** Optional optimized thumbnail URL for grid rendering. */
+  thumbnailUrl?: string;
+  /** Marks bundled starter/sample records so the UI labels them clearly. */
+  isSample?: boolean;
+  originalFilename?: string;
+  mimeType?: string;
+  fileSizeBytes?: number;
+  ownerId?: string;
   createdAt: IsoDateString;
+  updatedAt: IsoDateString;
 }

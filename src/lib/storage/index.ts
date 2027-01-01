@@ -27,9 +27,14 @@ export { createSqliteStorageAdapter } from "./sqlite-adapter";
 export { LocalDiskBlobStore } from "./local-blob-store";
 export type {
   BlobStore,
+  CreateMaterialStorageInput,
+  CreateProjectStorageInput,
   CreateReferenceStorageInput,
+  MaterialFilter,
   ReferenceFilter,
   StorageAdapter,
   StoredBlob,
+  UpdateMaterialStorageInput,
+  UpdateProjectStorageInput,
   UpdateReferenceStorageInput,
 } from "./types";

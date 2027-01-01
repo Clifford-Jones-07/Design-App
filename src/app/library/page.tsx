@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import type { MaterialTypeFilter } from "@/components/materials";
 import { getStorage } from "@/lib/storage";
+import { materialTypeSchema } from "@/lib/validators/material";
 import { LibraryView, type LibraryTab } from "./library-view";
 
 export const metadata: Metadata = { title: "Library" };
@@ -10,10 +12,28 @@ export default async function LibraryPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [{ tab }, initialReferences] = await Promise.all([
+  const storage = getStorage();
+  const [params, initialReferences, initialMaterials] = await Promise.all([
     searchParams,
-    getStorage().listReferences(),
+    storage.listReferences(),
+    storage.listMaterials(),
   ]);
-  const initialTab: LibraryTab = tab === "materials" ? "materials" : "references";
-  return <LibraryView initialTab={initialTab} initialReferences={initialReferences} />;
+
+  const tab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  const rawMaterialType = Array.isArray(params.materialType)
+    ? params.materialType[0]
+    : params.materialType;
+
+  const parsedType = rawMaterialType ? materialTypeSchema.safeParse(rawMaterialType) : null;
+  const initialMaterialType: MaterialTypeFilter = parsedType?.success ? parsedType.data : "all";
+  const initialTab: LibraryTab = tab === "materials" || parsedType?.success ? "materials" : "references";
+
+  return (
+    <LibraryView
+      initialTab={initialTab}
+      initialReferences={initialReferences}
+      initialMaterials={initialMaterials}
+      initialMaterialType={initialMaterialType}
+    />
+  );
 }

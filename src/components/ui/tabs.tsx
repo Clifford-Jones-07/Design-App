@@ -66,7 +66,7 @@ export function Tabs({ items, defaultValue, onValueChange, ariaLabel, className 
               onClick={() => select(item.value)}
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cn(
-                "inline-flex h-11 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors sm:px-4 [&_svg]:size-4",
+                "inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-sm font-medium transition-colors sm:gap-2 sm:px-4 [&_svg]:size-4",
                 selected
                   ? "border-accent text-ink"
                   : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <pattern id="duckWeave" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#B05B35"/>
+      <rect x="0" y="0" width="6" height="5" fill="#BE6942" opacity="0.55"/>
+      <rect x="6" y="6" width="6" height="5" fill="#BE6942" opacity="0.55"/>
+      <path d="M0 6H12M6 0V12" stroke="#8E4424" stroke-width="1" opacity="0.45"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="480" fill="url(#duckWeave)"/>
+  <!-- Subtle fold highlight and shadow -->
+  <path d="M0 0H640V140C440 165 200 120 0 155V0Z" fill="#CFA07E" opacity="0.18"/>
+  <path d="M0 320C210 295 430 350 640 315V480H0V320Z" fill="#4D2C1D" opacity="0.22"/>
+  <rect x="24" y="24" width="592" height="432" rx="8" stroke="#FFF4EB" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="42" y="438" fill="#FFF4EB" fill-opacity="0.88" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.2">SAMPLE SWATCH · 12 OZ DUCK CANVAS</text>
+</svg>

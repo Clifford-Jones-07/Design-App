@@ -11,50 +11,52 @@ const EXTENSION_MIME: Record<string, string> = {
   ".gif": "image/gif",
 };
 
+type BlobNamespace = "references" | "materials";
+
 /**
  * Local-disk implementation of BlobStore.
- * Files are written under `<uploadsDir>/references/<safeFilename>` and served
- * through `/api/references/file/<safeFilename>` so uploads work identically in
+ * Files are written under `<uploadsDir>/<namespace>/<safeFilename>` and served
+ * through `/api/<namespace>/file/<safeFilename>` so uploads work identically in
  * `next dev`, `next start`, and tests without mutating `public/`.
  */
 export class LocalDiskBlobStore implements BlobStore {
-  private readonly referencesDir: string;
+  private readonly dirs: Record<BlobNamespace, string>;
 
   constructor(uploadsDir: string) {
-    this.referencesDir = path.resolve(uploadsDir, "references");
+    this.dirs = {
+      references: path.resolve(uploadsDir, "references"),
+      materials: path.resolve(uploadsDir, "materials"),
+    };
   }
 
-  private resolveSafeReferencePath(safeFilename: string): string | null {
+  private resolveSafePath(namespace: BlobNamespace, safeFilename: string): string | null {
     if (!SAFE_STORED_FILENAME_REGEX.test(safeFilename)) return null;
-    const target = path.resolve(this.referencesDir, safeFilename);
-    // Double-check containment inside referencesDir.
-    const rel = path.relative(this.referencesDir, target);
+    const baseDir = this.dirs[namespace];
+    const target = path.resolve(baseDir, safeFilename);
+    const rel = path.relative(baseDir, target);
     if (rel.startsWith("..") || path.isAbsolute(rel)) return null;
     return target;
   }
 
-  async putReferenceImage({
-    bytes,
-    safeFilename,
-  }: {
-    bytes: Uint8Array;
-    safeFilename: string;
-  }): Promise<StoredBlob> {
-    const target = this.resolveSafeReferencePath(safeFilename);
+  private async put(namespace: BlobNamespace, bytes: Uint8Array, safeFilename: string): Promise<StoredBlob> {
+    const target = this.resolveSafePath(namespace, safeFilename);
     if (!target) {
       throw new Error(`Refusing to write unsafe filename: "${safeFilename}"`);
     }
-    await mkdir(this.referencesDir, { recursive: true });
+    await mkdir(this.dirs[namespace], { recursive: true });
     await writeFile(target, bytes);
     return {
-      storageKey: `references/${safeFilename}`,
-      publicUrl: `/api/references/file/${safeFilename}`,
+      storageKey: `${namespace}/${safeFilename}`,
+      publicUrl: `/api/${namespace}/file/${safeFilename}`,
       sizeBytes: bytes.byteLength,
     };
   }
 
-  async getReferenceImage(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
-    const target = this.resolveSafeReferencePath(safeFilename);
+  private async get(
+    namespace: BlobNamespace,
+    safeFilename: string,
+  ): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
+    const target = this.resolveSafePath(namespace, safeFilename);
     if (!target) return null;
     try {
       const buf = await readFile(target);
@@ -69,10 +71,27 @@ export class LocalDiskBlobStore implements BlobStore {
     }
   }
 
+  async putReferenceImage({ bytes, safeFilename }: { bytes: Uint8Array; safeFilename: string }): Promise<StoredBlob> {
+    return this.put("references", bytes, safeFilename);
+  }
+
+  async getReferenceImage(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
+    return this.get("references", safeFilename);
+  }
+
+  async putMaterialImage({ bytes, safeFilename }: { bytes: Uint8Array; safeFilename: string }): Promise<StoredBlob> {
+    return this.put("materials", bytes, safeFilename);
+  }
+
+  async getMaterialImage(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
+    return this.get("materials", safeFilename);
+  }
+
   async delete(storageKey: string): Promise<void> {
-    if (!storageKey.startsWith("references/")) return;
-    const filename = storageKey.slice("references/".length);
-    const target = this.resolveSafeReferencePath(filename);
+    const [namespace, ...rest] = storageKey.split("/");
+    if (namespace !== "references" && namespace !== "materials") return;
+    if (rest.length !== 1) return;
+    const target = this.resolveSafePath(namespace, rest[0]);
     if (!target) return;
     try {
       await unlink(target);

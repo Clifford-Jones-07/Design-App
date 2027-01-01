@@ -2,22 +2,53 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
+import { SAMPLE_MATERIALS } from "@/data/materials";
 import { SAMPLE_REFERENCES } from "@/data/sample-references";
 import { sanitizeFilenameStem } from "@/lib/validators/reference";
-import type { Id, PinAnnotation, ProductCategory, ReferenceImage } from "@/types";
+import {
+  DEFAULT_STYLE_PRESET,
+  type DesignProject,
+  type Id,
+  type MaterialFinish,
+  type MaterialStockStatus,
+  type MaterialSwatch,
+  type MaterialType,
+  type PaletteColor,
+  type PinAnnotation,
+  type ProductCategory,
+  type ProjectReference,
+  type QuantityUnit,
+  type ReferenceImage,
+  type StylePreset,
+  type ZoneMaterialMapping,
+} from "@/types";
 import { LocalDiskBlobStore } from "./local-blob-store";
-import { referenceImagesTable, storageMetaTable, type ReferenceImageRow } from "./schema";
+import {
+  designProjectsTable,
+  materialSwatchesTable,
+  referenceImagesTable,
+  storageMetaTable,
+  type DesignProjectRow,
+  type MaterialSwatchRow,
+  type ReferenceImageRow,
+} from "./schema";
 import type {
   BlobStore,
+  CreateMaterialStorageInput,
+  CreateProjectStorageInput,
   CreateReferenceStorageInput,
+  MaterialFilter,
   ReferenceFilter,
   StorageAdapter,
+  UpdateMaterialStorageInput,
+  UpdateProjectStorageInput,
   UpdateReferenceStorageInput,
 } from "./types";
 
-const SEED_META_KEY = "references_seeded_v1";
+const REFERENCES_SEED_META_KEY = "references_seeded_v1";
+const MATERIALS_SEED_META_KEY = "materials_seeded_v1";
 
 const BOOTSTRAP_SQL = `
 CREATE TABLE IF NOT EXISTS reference_images (
@@ -40,6 +71,49 @@ CREATE TABLE IF NOT EXISTS reference_images (
 
 CREATE INDEX IF NOT EXISTS idx_reference_images_category ON reference_images(category);
 CREATE INDEX IF NOT EXISTS idx_reference_images_created_at ON reference_images(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS material_swatches (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL DEFAULT 'local-studio',
+  name TEXT NOT NULL,
+  material_type TEXT NOT NULL,
+  color_palette_json TEXT NOT NULL DEFAULT '[]',
+  finish TEXT NOT NULL DEFAULT 'matte',
+  texture_notes TEXT NOT NULL DEFAULT '',
+  quantity_on_hand REAL NOT NULL DEFAULT 1,
+  unit TEXT NOT NULL DEFAULT 'yd',
+  stock_status TEXT NOT NULL DEFAULT 'in-stock',
+  photo_url TEXT NOT NULL,
+  thumbnail_url TEXT,
+  photo_storage_key TEXT,
+  thumbnail_storage_key TEXT,
+  original_filename TEXT,
+  mime_type TEXT,
+  file_size_bytes INTEGER,
+  is_sample INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_material_swatches_type ON material_swatches(material_type);
+CREATE INDEX IF NOT EXISTS idx_material_swatches_created_at ON material_swatches(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS design_projects (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL DEFAULT 'local-studio',
+  title TEXT NOT NULL,
+  blueprint_id TEXT NOT NULL,
+  references_json TEXT NOT NULL DEFAULT '[]',
+  zone_materials_json TEXT NOT NULL DEFAULT '[]',
+  style_preset_json TEXT NOT NULL,
+  measurements_json TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_design_projects_blueprint ON design_projects(blueprint_id);
+CREATE INDEX IF NOT EXISTS idx_design_projects_updated_at ON design_projects(updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS storage_meta (
   key TEXT PRIMARY KEY,
@@ -75,6 +149,66 @@ function rowToReference(row: ReferenceImageRow): ReferenceImage {
   };
 }
 
+function rowToMaterial(row: MaterialSwatchRow): MaterialSwatch {
+  return {
+    id: row.id,
+    name: row.name,
+    materialType: row.materialType as MaterialType,
+    colorPalette: parseJsonArray<PaletteColor>(row.colorPaletteJson),
+    finish: row.finish as MaterialFinish,
+    textureNotes: row.textureNotes,
+    quantityOnHand: row.quantityOnHand,
+    unit: row.unit as QuantityUnit,
+    stockStatus: row.stockStatus as MaterialStockStatus,
+    photoUrl: row.photoUrl,
+    thumbnailUrl: row.thumbnailUrl ?? undefined,
+    isSample: row.isSample === 1 ? true : undefined,
+    originalFilename: row.originalFilename ?? undefined,
+    mimeType: row.mimeType ?? undefined,
+    fileSizeBytes: row.fileSizeBytes ?? undefined,
+    ownerId: row.ownerId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function parseJsonObject<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? ({ ...fallback, ...parsed } as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function rowToProject(row: DesignProjectRow): DesignProject {
+  let measurements: Record<string, number> | undefined;
+  if (row.measurementsJson) {
+    try {
+      const parsed = JSON.parse(row.measurementsJson);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        measurements = parsed as Record<string, number>;
+      }
+    } catch {
+      measurements = undefined;
+    }
+  }
+  return {
+    id: row.id,
+    ownerId: row.ownerId,
+    title: row.title,
+    blueprintId: row.blueprintId,
+    references: parseJsonArray<ProjectReference>(row.referencesJson),
+    zoneMaterials: parseJsonArray<ZoneMaterialMapping>(row.zoneMaterialsJson),
+    stylePreset: parseJsonObject<StylePreset>(row.stylePresetJson, DEFAULT_STYLE_PRESET),
+    measurements,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
 function toSqlParams(params: unknown[]): SQLInputValue[] {
   return params.map((value) => {
     if (value === undefined || value === null) return null;
@@ -92,7 +226,7 @@ export interface SqliteStorageOptions {
   uploadsDir: string;
   /** Optional custom BlobStore override. */
   blobStore?: BlobStore;
-  /** Seed starter sample references once when the DB is brand new (default true). */
+  /** Seed starter sample records once when the DB is brand new (default true). */
   seedSamples?: boolean;
 }
 
@@ -128,15 +262,15 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
 
   const blobStore: BlobStore = options.blobStore ?? new LocalDiskBlobStore(uploadsDir);
 
-  let seedPromise: Promise<void> | null = null;
-  async function ensureSeeded(): Promise<void> {
+  let refSeedPromise: Promise<void> | null = null;
+  async function ensureReferencesSeeded(): Promise<void> {
     if (!seedSamples) return;
-    if (!seedPromise) {
-      seedPromise = (async () => {
+    if (!refSeedPromise) {
+      refSeedPromise = (async () => {
         const existing = await db
           .select()
           .from(storageMetaTable)
-          .where(eq(storageMetaTable.key, SEED_META_KEY))
+          .where(eq(storageMetaTable.key, REFERENCES_SEED_META_KEY))
           .get();
         if (existing) return;
 
@@ -166,17 +300,68 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
 
         await db
           .insert(storageMetaTable)
-          .values({ key: SEED_META_KEY, value: new Date().toISOString() })
+          .values({ key: REFERENCES_SEED_META_KEY, value: new Date().toISOString() })
           .onConflictDoNothing()
           .run();
       })();
     }
-    await seedPromise;
+    await refSeedPromise;
+  }
+
+  let matSeedPromise: Promise<void> | null = null;
+  async function ensureMaterialsSeeded(): Promise<void> {
+    if (!seedSamples) return;
+    if (!matSeedPromise) {
+      matSeedPromise = (async () => {
+        const existing = await db
+          .select()
+          .from(storageMetaTable)
+          .where(eq(storageMetaTable.key, MATERIALS_SEED_META_KEY))
+          .get();
+        if (existing) return;
+
+        for (const sample of SAMPLE_MATERIALS) {
+          await db
+            .insert(materialSwatchesTable)
+            .values({
+              id: sample.id,
+              ownerId: sample.ownerId ?? "local-studio",
+              name: sample.name,
+              materialType: sample.materialType,
+              colorPaletteJson: JSON.stringify(sample.colorPalette),
+              finish: sample.finish,
+              textureNotes: sample.textureNotes,
+              quantityOnHand: sample.quantityOnHand,
+              unit: sample.unit,
+              stockStatus: sample.stockStatus,
+              photoUrl: sample.photoUrl,
+              thumbnailUrl: sample.thumbnailUrl ?? null,
+              photoStorageKey: null,
+              thumbnailStorageKey: null,
+              originalFilename: sample.originalFilename ?? null,
+              mimeType: sample.mimeType ?? null,
+              fileSizeBytes: sample.fileSizeBytes ?? null,
+              isSample: 1,
+              createdAt: sample.createdAt,
+              updatedAt: sample.updatedAt,
+            })
+            .onConflictDoNothing()
+            .run();
+        }
+
+        await db
+          .insert(storageMetaTable)
+          .values({ key: MATERIALS_SEED_META_KEY, value: new Date().toISOString() })
+          .onConflictDoNothing()
+          .run();
+      })();
+    }
+    await matSeedPromise;
   }
 
   return {
     async listReferences(filter?: ReferenceFilter): Promise<ReferenceImage[]> {
-      await ensureSeeded();
+      await ensureReferencesSeeded();
 
       const rows = filter?.category
         ? await db
@@ -201,13 +386,13 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
     },
 
     async getReference(id: Id): Promise<ReferenceImage | null> {
-      await ensureSeeded();
+      await ensureReferencesSeeded();
       const row = await db.select().from(referenceImagesTable).where(eq(referenceImagesTable.id, id)).get();
       return row ? rowToReference(row) : null;
     },
 
     async createReference(input: CreateReferenceStorageInput): Promise<ReferenceImage> {
-      await ensureSeeded();
+      await ensureReferencesSeeded();
 
       const id = randomUUID();
       const now = new Date().toISOString();
@@ -249,7 +434,7 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
     },
 
     async updateReference(id: Id, patch: UpdateReferenceStorageInput): Promise<ReferenceImage | null> {
-      await ensureSeeded();
+      await ensureReferencesSeeded();
       const existing = await db.select().from(referenceImagesTable).where(eq(referenceImagesTable.id, id)).get();
       if (!existing) return null;
 
@@ -269,7 +454,7 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
     },
 
     async deleteReference(id: Id): Promise<boolean> {
-      await ensureSeeded();
+      await ensureReferencesSeeded();
       const existing = await db.select().from(referenceImagesTable).where(eq(referenceImagesTable.id, id)).get();
       if (!existing) return false;
 
@@ -282,6 +467,222 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
 
     async readReferenceFile(safeFilename: string) {
       return blobStore.getReferenceImage(safeFilename);
+    },
+
+    async listMaterials(filter?: MaterialFilter): Promise<MaterialSwatch[]> {
+      await ensureMaterialsSeeded();
+
+      const conditions = [];
+      if (filter?.materialType) {
+        conditions.push(eq(materialSwatchesTable.materialType, filter.materialType));
+      }
+      if (filter?.stockStatus) {
+        conditions.push(eq(materialSwatchesTable.stockStatus, filter.stockStatus));
+      }
+
+      const rows =
+        conditions.length > 0
+          ? await db
+              .select()
+              .from(materialSwatchesTable)
+              .where(conditions.length === 1 ? conditions[0] : and(...conditions))
+              .orderBy(desc(materialSwatchesTable.createdAt))
+              .all()
+          : await db.select().from(materialSwatchesTable).orderBy(desc(materialSwatchesTable.createdAt)).all();
+
+      const records = rows.map(rowToMaterial);
+      const q = filter?.q?.trim().toLowerCase();
+      if (!q) return records;
+
+      return records.filter((item) => {
+        if (item.name.toLowerCase().includes(q)) return true;
+        if (item.textureNotes.toLowerCase().includes(q)) return true;
+        if (item.materialType.toLowerCase().includes(q)) return true;
+        if (item.finish.toLowerCase().includes(q)) return true;
+        if (item.colorPalette.some((c) => c.hex.toLowerCase().includes(q) || c.name?.toLowerCase().includes(q))) {
+          return true;
+        }
+        return false;
+      });
+    },
+
+    async getMaterial(id: Id): Promise<MaterialSwatch | null> {
+      await ensureMaterialsSeeded();
+      const row = await db.select().from(materialSwatchesTable).where(eq(materialSwatchesTable.id, id)).get();
+      return row ? rowToMaterial(row) : null;
+    },
+
+    async createMaterial(input: CreateMaterialStorageInput): Promise<MaterialSwatch> {
+      await ensureMaterialsSeeded();
+
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      const stem = sanitizeFilenameStem(input.file.originalFilename).slice(0, 40) || "material";
+      const safeFilename = `${id}-${stem}${input.file.extension}`;
+
+      const storedPhoto = await blobStore.putMaterialImage({
+        bytes: input.file.bytes,
+        safeFilename,
+        mimeType: input.file.mimeType,
+      });
+
+      let storedThumb: { storageKey: string; publicUrl: string } | null = null;
+      if (input.thumbnail) {
+        const thumbFilename = `${id}-${stem}-thumb${input.thumbnail.extension}`;
+        try {
+          storedThumb = await blobStore.putMaterialImage({
+            bytes: input.thumbnail.bytes,
+            safeFilename: thumbFilename,
+            mimeType: input.thumbnail.mimeType,
+          });
+        } catch (err) {
+          await blobStore.delete(storedPhoto.storageKey);
+          throw err;
+        }
+      }
+
+      const row = {
+        id,
+        ownerId: input.ownerId ?? "local-studio",
+        name: input.name,
+        materialType: input.materialType,
+        colorPaletteJson: JSON.stringify(input.colorPalette),
+        finish: input.finish,
+        textureNotes: input.textureNotes,
+        quantityOnHand: input.quantityOnHand,
+        unit: input.unit,
+        stockStatus: input.stockStatus,
+        photoUrl: storedPhoto.publicUrl,
+        thumbnailUrl: storedThumb?.publicUrl ?? storedPhoto.publicUrl,
+        photoStorageKey: storedPhoto.storageKey,
+        thumbnailStorageKey: storedThumb?.storageKey ?? null,
+        originalFilename: input.file.originalFilename,
+        mimeType: input.file.mimeType,
+        fileSizeBytes: storedPhoto.sizeBytes,
+        isSample: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      try {
+        await db.insert(materialSwatchesTable).values(row).run();
+      } catch (err) {
+        await blobStore.delete(storedPhoto.storageKey);
+        if (storedThumb) await blobStore.delete(storedThumb.storageKey);
+        throw err;
+      }
+
+      return rowToMaterial(row);
+    },
+
+    async updateMaterial(id: Id, patch: UpdateMaterialStorageInput): Promise<MaterialSwatch | null> {
+      await ensureMaterialsSeeded();
+      const existing = await db.select().from(materialSwatchesTable).where(eq(materialSwatchesTable.id, id)).get();
+      if (!existing) return null;
+
+      const updatedAt = new Date().toISOString();
+      const next = {
+        name: patch.name ?? existing.name,
+        materialType: patch.materialType ?? existing.materialType,
+        colorPaletteJson:
+          patch.colorPalette !== undefined ? JSON.stringify(patch.colorPalette) : existing.colorPaletteJson,
+        finish: patch.finish ?? existing.finish,
+        textureNotes: patch.textureNotes ?? existing.textureNotes,
+        quantityOnHand: patch.quantityOnHand ?? existing.quantityOnHand,
+        unit: patch.unit ?? existing.unit,
+        stockStatus: patch.stockStatus ?? existing.stockStatus,
+        updatedAt,
+      };
+
+      await db.update(materialSwatchesTable).set(next).where(eq(materialSwatchesTable.id, id)).run();
+
+      return rowToMaterial({ ...existing, ...next });
+    },
+
+    async deleteMaterial(id: Id): Promise<boolean> {
+      await ensureMaterialsSeeded();
+      const existing = await db.select().from(materialSwatchesTable).where(eq(materialSwatchesTable.id, id)).get();
+      if (!existing) return false;
+
+      await db.delete(materialSwatchesTable).where(eq(materialSwatchesTable.id, id)).run();
+      if (existing.photoStorageKey) {
+        await blobStore.delete(existing.photoStorageKey);
+      }
+      if (existing.thumbnailStorageKey) {
+        await blobStore.delete(existing.thumbnailStorageKey);
+      }
+      return true;
+    },
+
+    async readMaterialFile(safeFilename: string) {
+      return blobStore.getMaterialImage(safeFilename);
+    },
+
+    async listProjects(blueprintId?: Id): Promise<DesignProject[]> {
+      const rows = blueprintId
+        ? await db
+            .select()
+            .from(designProjectsTable)
+            .where(eq(designProjectsTable.blueprintId, blueprintId))
+            .orderBy(desc(designProjectsTable.updatedAt))
+            .all()
+        : await db.select().from(designProjectsTable).orderBy(desc(designProjectsTable.updatedAt)).all();
+      return rows.map(rowToProject);
+    },
+
+    async getProject(id: Id): Promise<DesignProject | null> {
+      const row = await db.select().from(designProjectsTable).where(eq(designProjectsTable.id, id)).get();
+      return row ? rowToProject(row) : null;
+    },
+
+    async createProject(input: CreateProjectStorageInput): Promise<DesignProject> {
+      const id = input.id ?? randomUUID();
+      const now = new Date().toISOString();
+      const row = {
+        id,
+        ownerId: input.ownerId ?? "local-studio",
+        title: input.title,
+        blueprintId: input.blueprintId,
+        referencesJson: JSON.stringify(input.references),
+        zoneMaterialsJson: JSON.stringify(input.zoneMaterials),
+        stylePresetJson: JSON.stringify(input.stylePreset),
+        measurementsJson: input.measurements ? JSON.stringify(input.measurements) : null,
+        notes: input.notes,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.insert(designProjectsTable).values(row).run();
+      return rowToProject(row);
+    },
+
+    async updateProject(id: Id, patch: UpdateProjectStorageInput): Promise<DesignProject | null> {
+      const existing = await db.select().from(designProjectsTable).where(eq(designProjectsTable.id, id)).get();
+      if (!existing) return null;
+
+      const updatedAt = new Date().toISOString();
+      const next = {
+        title: patch.title ?? existing.title,
+        blueprintId: patch.blueprintId ?? existing.blueprintId,
+        referencesJson: patch.references !== undefined ? JSON.stringify(patch.references) : existing.referencesJson,
+        zoneMaterialsJson:
+          patch.zoneMaterials !== undefined ? JSON.stringify(patch.zoneMaterials) : existing.zoneMaterialsJson,
+        stylePresetJson:
+          patch.stylePreset !== undefined ? JSON.stringify(patch.stylePreset) : existing.stylePresetJson,
+        measurementsJson:
+          patch.measurements !== undefined ? JSON.stringify(patch.measurements) : existing.measurementsJson,
+        notes: patch.notes ?? existing.notes,
+        updatedAt,
+      };
+
+      await db.update(designProjectsTable).set(next).where(eq(designProjectsTable.id, id)).run();
+      return rowToProject({ ...existing, ...next });
+    },
+
+    async deleteProject(id: Id): Promise<boolean> {
+      const existing = await db.select().from(designProjectsTable).where(eq(designProjectsTable.id, id)).get();
+      if (!existing) return false;
+      await db.delete(designProjectsTable).where(eq(designProjectsTable.id, id)).run();
+      return true;
     },
 
     close() {

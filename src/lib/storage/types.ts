@@ -1,4 +1,19 @@
-import type { Id, PinAnnotation, ProductCategory, ReferenceImage } from "@/types";
+import type {
+  DesignProject,
+  Id,
+  MaterialFinish,
+  MaterialStockStatus,
+  MaterialSwatch,
+  MaterialType,
+  PaletteColor,
+  PinAnnotation,
+  ProductCategory,
+  ProjectReference,
+  QuantityUnit,
+  ReferenceImage,
+  StylePreset,
+  ZoneMaterialMapping,
+} from "@/types";
 import type { AllowedImageMimeType } from "@/lib/validators/reference";
 
 export interface ReferenceFilter {
@@ -29,8 +44,70 @@ export interface UpdateReferenceStorageInput {
   pins?: PinAnnotation[];
 }
 
+export interface MaterialFilter {
+  q?: string;
+  materialType?: MaterialType;
+  stockStatus?: MaterialStockStatus;
+}
+
+export interface CreateMaterialStorageInput {
+  name: string;
+  materialType: MaterialType;
+  colorPalette: PaletteColor[];
+  finish: MaterialFinish;
+  textureNotes: string;
+  quantityOnHand: number;
+  unit: QuantityUnit;
+  stockStatus: MaterialStockStatus;
+  file: {
+    bytes: Uint8Array;
+    originalFilename: string;
+    mimeType: AllowedImageMimeType;
+    extension: string;
+  };
+  thumbnail?: {
+    bytes: Uint8Array;
+    mimeType: AllowedImageMimeType;
+    extension: string;
+  };
+  ownerId?: string;
+}
+
+export interface UpdateMaterialStorageInput {
+  name?: string;
+  materialType?: MaterialType;
+  colorPalette?: PaletteColor[];
+  finish?: MaterialFinish;
+  textureNotes?: string;
+  quantityOnHand?: number;
+  unit?: QuantityUnit;
+  stockStatus?: MaterialStockStatus;
+}
+
+export interface CreateProjectStorageInput {
+  id?: Id;
+  title: string;
+  blueprintId: Id;
+  references: ProjectReference[];
+  zoneMaterials: ZoneMaterialMapping[];
+  stylePreset: StylePreset;
+  measurements?: Record<Id, number>;
+  notes: string;
+  ownerId?: string;
+}
+
+export interface UpdateProjectStorageInput {
+  title?: string;
+  blueprintId?: Id;
+  references?: ProjectReference[];
+  zoneMaterials?: ZoneMaterialMapping[];
+  stylePreset?: StylePreset;
+  measurements?: Record<Id, number>;
+  notes?: string;
+}
+
 export interface StoredBlob {
-  /** Relative storage key (e.g. "references/<uuid>-stem.webp"). */
+  /** Relative storage key (e.g. "references/<uuid>-stem.webp" or "materials/<uuid>-stem.webp"). */
   storageKey: string;
   /** Publicly addressable URL path to fetch the image. */
   publicUrl: string;
@@ -46,6 +123,12 @@ export interface BlobStore {
     mimeType: AllowedImageMimeType;
   }): Promise<StoredBlob>;
   getReferenceImage(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
+  putMaterialImage(input: {
+    bytes: Uint8Array;
+    safeFilename: string;
+    mimeType: AllowedImageMimeType;
+  }): Promise<StoredBlob>;
+  getMaterialImage(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
   delete(storageKey: string): Promise<void>;
 }
 
@@ -61,5 +144,19 @@ export interface StorageAdapter {
   updateReference(id: Id, patch: UpdateReferenceStorageInput): Promise<ReferenceImage | null>;
   deleteReference(id: Id): Promise<boolean>;
   readReferenceFile(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
+
+  listMaterials(filter?: MaterialFilter): Promise<MaterialSwatch[]>;
+  getMaterial(id: Id): Promise<MaterialSwatch | null>;
+  createMaterial(input: CreateMaterialStorageInput): Promise<MaterialSwatch>;
+  updateMaterial(id: Id, patch: UpdateMaterialStorageInput): Promise<MaterialSwatch | null>;
+  deleteMaterial(id: Id): Promise<boolean>;
+  readMaterialFile(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
+
+  listProjects(blueprintId?: Id): Promise<DesignProject[]>;
+  getProject(id: Id): Promise<DesignProject | null>;
+  createProject(input: CreateProjectStorageInput): Promise<DesignProject>;
+  updateProject(id: Id, patch: UpdateProjectStorageInput): Promise<DesignProject | null>;
+  deleteProject(id: Id): Promise<boolean>;
+
   close(): void;
 }

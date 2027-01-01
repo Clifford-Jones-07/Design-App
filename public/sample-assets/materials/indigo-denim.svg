@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <defs>
+    <pattern id="twillWeave" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#2E4057"/>
+      <path d="M-4 16L16 -4M0 20L20 0M-4 8L8 -4M8 20L20 8" stroke="#465C78" stroke-width="3.2"/>
+      <path d="M-2 16L16 -2" stroke="#D9CFC0" stroke-width="0.9" opacity="0.35"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="480" fill="url(#twillWeave)"/>
+  <!-- Selvedge edge accent -->
+  <rect x="572" y="0" width="20" height="480" fill="#D9CFC0" opacity="0.82"/>
+  <rect x="580" y="0" width="4" height="480" fill="#B84434"/>
+  <path d="M0 0H572V480H0V0Z" fill="#1E2A38" opacity="0.16"/>
+  <text x="36" y="440" fill="#E8E1D5" fill-opacity="0.88" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.2">SAMPLE SWATCH · 11 OZ RAW INDIGO DENIM</text>
+</svg>
