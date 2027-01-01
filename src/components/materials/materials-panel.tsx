@@ -180,7 +180,7 @@ export function MaterialsPanel({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search name, color, finish, notes…"
+              placeholder="Search swatches, colors…"
               aria-label="Search materials on hand"
               className="h-10 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface-raised pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
             />
@@ -307,7 +307,7 @@ export function MaterialsPanel({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((mat) => (
             <MaterialCard
               key={mat.id}

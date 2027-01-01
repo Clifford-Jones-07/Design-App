@@ -1,6 +1,7 @@
 import type {
   DesignDraft,
   DesignProject,
+  DraftCurationStatus,
   DraftStatus,
   Id,
   MaterialFinish,
@@ -122,9 +123,15 @@ export interface CreateDraftStorageInput {
   compiledPrompt: string;
   engineId: string;
   status?: DraftStatus;
+  curationStatus?: DraftCurationStatus;
   notes: string;
   hero?: DraftAssetInput;
   turnaroundFrames?: Array<DraftAssetInput & { angleId: Id }>;
+}
+
+export interface UpdateDraftStorageInput {
+  curationStatus?: DraftCurationStatus;
+  notes?: string;
 }
 
 export interface StoredBlob {
@@ -188,6 +195,7 @@ export interface StorageAdapter {
   listDrafts(projectId?: Id): Promise<DesignDraft[]>;
   getDraft(id: Id): Promise<DesignDraft | null>;
   createDraft(input: CreateDraftStorageInput): Promise<DesignDraft>;
+  updateDraft(id: Id, patch: UpdateDraftStorageInput): Promise<DesignDraft | null>;
   deleteDraft(id: Id): Promise<boolean>;
   readDraftFile(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
 

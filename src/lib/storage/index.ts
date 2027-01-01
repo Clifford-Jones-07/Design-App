@@ -36,6 +36,7 @@ export type {
   ReferenceFilter,
   StorageAdapter,
   StoredBlob,
+  UpdateDraftStorageInput,
   UpdateMaterialStorageInput,
   UpdateProjectStorageInput,
   UpdateReferenceStorageInput,

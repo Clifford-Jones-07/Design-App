@@ -69,6 +69,7 @@ export const designDraftsTable = sqliteTable("design_drafts", {
   frameStorageKeysJson: text("frame_storage_keys_json").notNull().default("[]"),
   engineId: text("engine_id").notNull(),
   status: text("status").notNull().default("complete"),
+  curationStatus: text("curation_status").notNull().default("draft"),
   notes: text("notes").notNull().default(""),
   createdAt: text("created_at").notNull(),
 });

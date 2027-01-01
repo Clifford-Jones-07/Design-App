@@ -53,7 +53,7 @@ export function Modal({
         if (e.target === e.currentTarget) onOpenChange(false);
       }}
       className={cn(
-        "max-h-[calc(100dvh-2rem)] border border-line bg-surface p-0 text-ink shadow-lifted open:animate-fade-in",
+        "max-h-[calc(100dvh-2rem)] border border-line bg-surface p-0 text-ink shadow-lifted",
         placement === "center" && "m-auto w-[min(32rem,calc(100vw-2rem))] rounded-[var(--radius-card)]",
         placement === "left" && "my-0 ml-0 mr-auto h-dvh max-h-dvh w-[min(18rem,85vw)] rounded-none border-y-0 border-l-0",
         className,

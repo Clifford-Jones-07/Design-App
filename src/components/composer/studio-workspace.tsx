@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  CopyPlus,
   Loader2,
   RefreshCw,
   Save,
@@ -14,6 +15,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlueprints } from "@/components/layout/blueprint-context";
 import { Badge, Button, EmptyState, PageHeader, useToast } from "@/components/ui";
+import type { ActiveEngineInfo } from "@/lib/ai";
 import { compileDesignBrief, FIDELITY_PROMPTS } from "@/lib/composer";
 import { cn } from "@/lib/utils/cn";
 import { useStoredValue } from "@/lib/utils/local-store";
@@ -42,6 +44,10 @@ export interface StudioWorkspaceProps {
   initialMaterials: MaterialSwatch[];
   initialProjects: DesignProject[];
   initialDrafts: DesignDraft[];
+  /** Optional draft snapshot loaded via "Duplicate & Tweak in Studio" (/studio?fromDraft=...). */
+  initialForkDraft?: DesignDraft | null;
+  /** Safe server-derived summary of active engine (Mock vs Gemini Live). */
+  engineInfo: ActiveEngineInfo;
 }
 
 /**
@@ -54,6 +60,8 @@ export function StudioWorkspace({
   initialMaterials,
   initialProjects,
   initialDrafts,
+  initialForkDraft = null,
+  engineInfo,
 }: StudioWorkspaceProps) {
   const { active } = useBlueprints();
   const [projects, setProjects] = useState<DesignProject[]>(initialProjects);
@@ -68,19 +76,32 @@ export function StudioWorkspace({
     );
   }
 
-  const savedForBlueprint = projects.find((p) => p.blueprintId === active.id) ?? null;
+  const forkParentProject = initialForkDraft
+    ? (projects.find((p) => p.id === initialForkDraft.projectId) ?? null)
+    : null;
+  const effectiveForkDraft =
+    initialForkDraft && (!forkParentProject || forkParentProject.blueprintId === active.id)
+      ? initialForkDraft
+      : null;
+
+  const savedForBlueprint =
+    (effectiveForkDraft && forkParentProject) ||
+    projects.find((p) => p.blueprintId === active.id) ||
+    null;
   const projectDrafts = savedForBlueprint
     ? drafts.filter((d) => d.projectId === savedForBlueprint.id)
     : [];
 
   return (
     <StudioComposerEditor
-      key={active.id}
+      key={`${active.id}:${effectiveForkDraft?.id ?? "live"}`}
       blueprint={active}
       initialProject={savedForBlueprint}
+      forkSourceDraft={effectiveForkDraft}
       projectDrafts={projectDrafts}
       references={initialReferences}
       materials={initialMaterials}
+      engineInfo={engineInfo}
       onProjectSaved={(saved) => {
         setProjects((prev) => {
           const exists = prev.some((p) => p.id === saved.id);
@@ -106,33 +127,74 @@ interface EditorDraftState {
 function StudioComposerEditor({
   blueprint,
   initialProject,
+  forkSourceDraft,
   projectDrafts,
   references,
   materials,
+  engineInfo,
   onProjectSaved,
   onDraftGenerated,
 }: {
   blueprint: ProductBlueprint;
   initialProject: DesignProject | null;
+  forkSourceDraft: DesignDraft | null;
   projectDrafts: DesignDraft[];
   references: ReferenceImage[];
   materials: MaterialSwatch[];
+  engineInfo: ActiveEngineInfo;
   onProjectSaved: (saved: DesignProject) => void;
   onDraftGenerated: (draft: DesignDraft) => void;
 }) {
   const { toast } = useToast();
   const [guide, setGuide] = useStoredValue<"shown" | "hidden">(GUIDE_KEY, "shown", isGuideState);
+  const [forkBannerDismissed, setForkBannerDismissed] = useState(false);
+  const [engineMode, setEngineMode] = useState<"auto" | "mock">(engineInfo.isLive ? "auto" : "mock");
 
-  const [state, setState] = useState<EditorDraftState>(() => ({
-    projectId: initialProject?.id ?? null,
-    title: initialProject?.title ?? `Untitled ${blueprint.name}`,
-    references: initialProject?.references ?? [],
-    zoneMaterials: initialProject?.zoneMaterials ?? [],
-    stylePreset: initialProject?.stylePreset
-      ? { ...DEFAULT_STYLE_PRESET, ...initialProject.stylePreset }
-      : DEFAULT_STYLE_PRESET,
-    notes: initialProject?.notes ?? "",
-  }));
+  const [state, setState] = useState<EditorDraftState>(() => {
+    if (forkSourceDraft) {
+      const existingRefs = new Map((initialProject?.references ?? []).map((r) => [r.referenceId, r]));
+      const hydratedRefs: ProjectReference[] = forkSourceDraft.selectedReferenceIds.map((refId, idx) => {
+        const existing = existingRefs.get(refId);
+        return (
+          existing ?? {
+            referenceId: refId,
+            role: idx === 0 ? "silhouette" : "detail",
+            isPrimary: idx === 0,
+            pins: [],
+          }
+        );
+      });
+      return {
+        projectId: initialProject?.id ?? forkSourceDraft.projectId,
+        title: initialProject?.title ?? `Untitled ${blueprint.name}`,
+        references: hydratedRefs,
+        zoneMaterials: forkSourceDraft.zoneMaterials.map((z) => ({ ...z })),
+        stylePreset: { ...DEFAULT_STYLE_PRESET, ...forkSourceDraft.stylePreset },
+        notes: forkSourceDraft.notes,
+      };
+    }
+
+    return {
+      projectId: initialProject?.id ?? null,
+      title: initialProject?.title ?? `Untitled ${blueprint.name}`,
+      references: initialProject?.references ?? [],
+      zoneMaterials: initialProject?.zoneMaterials ?? [],
+      stylePreset: initialProject?.stylePreset
+        ? { ...DEFAULT_STYLE_PRESET, ...initialProject.stylePreset }
+        : DEFAULT_STYLE_PRESET,
+      notes: initialProject?.notes ?? "",
+    };
+  });
+
+  // Clean `?fromDraft=...` from URL once hydrated so refreshes load the latest saved state.
+  useEffect(() => {
+    if (!forkSourceDraft) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("fromDraft")) {
+      url.searchParams.delete("fromDraft");
+      window.history.replaceState(null, "", url);
+    }
+  }, [forkSourceDraft]);
 
   const [saveStatus, setSaveStatus] = useState<"saved" | "dirty" | "saving" | "error">("saved");
   const [showValidation, setShowValidation] = useState(false);
@@ -280,6 +342,7 @@ function StudioComposerEditor({
         signal: controller.signal,
         body: JSON.stringify({
           projectId: state.projectId ?? undefined,
+          engineMode: engineInfo.hasLiveKey ? engineMode : "mock",
           project: {
             id: state.projectId ?? undefined,
             title: state.title.trim() || `Untitled ${blueprint.name}`,
@@ -428,8 +491,8 @@ function StudioComposerEditor({
       />
 
       {/* Project title + save bar */}
-      <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <label className="flex flex-1 items-center gap-2.5">
+      <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface/80 px-4 py-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
+        <label className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="shrink-0 font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
             Project title
           </span>
@@ -439,10 +502,48 @@ function StudioComposerEditor({
             onChange={(e) => updateDraft((p) => ({ ...p, title: e.target.value }))}
             maxLength={120}
             aria-label="Project title"
-            className="h-9 w-full max-w-md rounded-[var(--radius-control)] border border-line-strong bg-surface-raised px-3 text-sm font-medium text-ink focus:border-accent focus:outline-none"
+            className="h-9 min-w-[12rem] flex-1 rounded-[var(--radius-control)] border border-line-strong bg-surface-raised px-3 text-sm font-medium text-ink focus:border-accent focus:outline-none sm:max-w-md"
           />
         </label>
-        <div className="flex items-center gap-2 text-xs text-ink-muted">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+          {engineInfo.hasLiveKey ? (
+            <div
+              role="group"
+              aria-label="Draft engine mode"
+              className="flex rounded-full border border-line-strong bg-surface-sunken p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={engineMode === "auto"}
+                onClick={() => setEngineMode("auto")}
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium transition-colors",
+                  engineMode === "auto" ? "bg-accent text-on-accent" : "text-ink-muted hover:text-ink",
+                )}
+              >
+                {engineInfo.label}
+              </button>
+              <button
+                type="button"
+                aria-pressed={engineMode === "mock"}
+                onClick={() => setEngineMode("mock")}
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium transition-colors",
+                  engineMode === "mock" ? "bg-surface-raised text-ink shadow-soft" : "text-ink-muted hover:text-ink",
+                )}
+              >
+                Mock
+              </button>
+            </div>
+          ) : (
+            <Badge
+              variant="outline"
+              mono
+              title="Add GEMINI_API_KEY in .env.local and restart dev server to enable live Gemini product renders"
+            >
+              Engine: Mock (set GEMINI_API_KEY for live)
+            </Badge>
+          )}
           {latestDraft && (
             <Badge variant="accent" mono>
               {projectDrafts.length} draft{projectDrafts.length === 1 ? "" : "s"} · v{latestDraft.version}
@@ -461,6 +562,29 @@ function StudioComposerEditor({
           </Badge>
         </div>
       </div>
+
+      {/* Forked draft banner when arriving via "Duplicate & Tweak in Studio" */}
+      {forkSourceDraft && !forkBannerDismissed && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-accent/40 bg-accent-soft/35 px-4 py-2.5 text-xs text-ink">
+          <div className="flex items-center gap-2">
+            <CopyPlus className="size-4 shrink-0 text-accent" />
+            <span>
+              Loaded snapshot from <strong className="font-mono">v{forkSourceDraft.version}</strong> — swap any swatch
+              or setting and click <strong>Generate v{(latestDraft?.version ?? forkSourceDraft.version) + 1}</strong>{" "}
+              to iterate without overwriting v{forkSourceDraft.version}.
+            </span>
+          </div>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Dismiss banner"
+            onClick={() => setForkBannerDismissed(true)}
+            className="size-7"
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
+      )}
 
       {/* Required-zones validation banner when Generate clicked early */}
       {showValidation && !brief.compatibility.readyToGenerate && (

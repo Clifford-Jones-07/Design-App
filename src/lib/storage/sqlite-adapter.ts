@@ -11,6 +11,7 @@ import {
   DEFAULT_STYLE_PRESET,
   type DesignDraft,
   type DesignProject,
+  type DraftCurationStatus,
   type DraftStatus,
   type Id,
   type MaterialFinish,
@@ -48,6 +49,7 @@ import type {
   MaterialFilter,
   ReferenceFilter,
   StorageAdapter,
+  UpdateDraftStorageInput,
   UpdateMaterialStorageInput,
   UpdateProjectStorageInput,
   UpdateReferenceStorageInput,
@@ -135,6 +137,7 @@ CREATE TABLE IF NOT EXISTS design_drafts (
   frame_storage_keys_json TEXT NOT NULL DEFAULT '[]',
   engine_id TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'complete',
+  curation_status TEXT NOT NULL DEFAULT 'draft',
   notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
@@ -249,6 +252,7 @@ function rowToDraft(row: DesignDraftRow): DesignDraft {
     turnaroundFrames: parseJsonArray<TurnaroundFrame>(row.turnaroundFramesJson),
     engineId: row.engineId,
     status: row.status as DraftStatus,
+    curationStatus: (row.curationStatus as DraftCurationStatus) || "draft",
     notes: row.notes,
     createdAt: row.createdAt,
   };
@@ -288,6 +292,12 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
     sqlite.exec("PRAGMA busy_timeout = 5000;");
   }
   sqlite.exec(BOOTSTRAP_SQL);
+
+  // Idempotent column migration for existing Phase 6 databases
+  const draftCols = sqlite.prepare("PRAGMA table_info(design_drafts)").all() as Array<{ name?: string }>;
+  if (!draftCols.some((c) => c.name === "curation_status")) {
+    sqlite.exec("ALTER TABLE design_drafts ADD COLUMN curation_status TEXT NOT NULL DEFAULT 'draft';");
+  }
 
   const db = drizzle(async (sql, params, method) => {
     const stmt = sqlite.prepare(sql);
@@ -812,6 +822,7 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
           frameStorageKeysJson: JSON.stringify(frameStorageKeys),
           engineId: input.engineId,
           status: input.status ?? "complete",
+          curationStatus: input.curationStatus ?? "draft",
           notes: input.notes,
           createdAt: now,
         };
@@ -824,6 +835,19 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
         }
         throw err;
       }
+    },
+
+    async updateDraft(id: Id, patch: UpdateDraftStorageInput): Promise<DesignDraft | null> {
+      const existing = await db.select().from(designDraftsTable).where(eq(designDraftsTable.id, id)).get();
+      if (!existing) return null;
+
+      const next = {
+        curationStatus: patch.curationStatus ?? existing.curationStatus,
+        notes: patch.notes ?? existing.notes,
+      };
+
+      await db.update(designDraftsTable).set(next).where(eq(designDraftsTable.id, id)).run();
+      return rowToDraft({ ...existing, ...next });
     },
 
     async deleteDraft(id: Id): Promise<boolean> {

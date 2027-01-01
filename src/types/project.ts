@@ -59,6 +59,10 @@ export interface TurnaroundFrame {
 
 export type DraftStatus = "pending" | "generating" | "complete" | "failed";
 
+/** Maker curation lifecycle for saved drafts in the Gallery (Phase 7). */
+export const DRAFT_CURATION_STATUSES = ["draft", "shortlisted", "finalized", "built"] as const;
+export type DraftCurationStatus = (typeof DRAFT_CURATION_STATUSES)[number];
+
 /** A working design: one blueprint, a set of references, many draft versions. */
 export interface DesignProject {
   id: Id;
@@ -97,6 +101,8 @@ export interface DesignDraft {
   /** Which DraftEngine adapter produced it (e.g. "mock", "gemini"). */
   engineId: string;
   status: DraftStatus;
+  /** Curation workflow state in the Gallery (Draft / Shortlisted / Finalized / Built). */
+  curationStatus: DraftCurationStatus;
   notes: string;
   createdAt: IsoDateString;
 }

@@ -73,9 +73,10 @@ export async function executeDraftEngine(
   request: CompiledDraftRequest,
   options: ExecuteEngineOptions = {},
 ): Promise<DraftGenerationResult> {
+  const defaultTimeout = engine.isLive ? Math.max(90_000, request.angles.length * 45_000) : 30_000;
   const timeoutMs =
     options.timeoutMs ??
-    (Number(process.env.MTD_AI_TIMEOUT_MS) > 0 ? Number(process.env.MTD_AI_TIMEOUT_MS) : 30_000);
+    (Number(process.env.MTD_AI_TIMEOUT_MS) > 0 ? Number(process.env.MTD_AI_TIMEOUT_MS) : defaultTimeout);
   const maxRetries =
     options.maxRetries ??
     (Number.isFinite(Number(process.env.MTD_AI_MAX_RETRIES))
