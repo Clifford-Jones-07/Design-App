@@ -1,0 +1,114 @@
+{
+  "id": "bucket-hat",
+  "name": "Bucket Hat",
+  "category": "headwear",
+  "version": 1,
+  "description": "Classic six-zone bucket hat: flat crown top, cylindrical side panel, sloped stitched brim, full inner lining.",
+  "zones": [
+    {
+      "id": "crown",
+      "label": "Crown / Top",
+      "role": "outer",
+      "required": true,
+      "compatibleMaterialTypes": ["fabric"],
+      "notes": "Flat oval top piece. Directional prints should be oriented front-to-back.",
+      "estimatedQuantity": { "amount": 0.125, "unit": "yd" }
+    },
+    {
+      "id": "side-panel",
+      "label": "Side Panel / Middle",
+      "role": "outer",
+      "required": true,
+      "compatibleMaterialTypes": ["fabric"],
+      "notes": "Band joining crown to brim. Usually cut as 1–2 pieces seamed at the back.",
+      "estimatedQuantity": { "amount": 0.25, "unit": "yd" }
+    },
+    {
+      "id": "brim",
+      "label": "Brim",
+      "role": "outer",
+      "required": true,
+      "compatibleMaterialTypes": ["fabric"],
+      "notes": "Sloped ring. Medium-to-heavy weight fabrics hold shape best; often concentric topstitched.",
+      "estimatedQuantity": { "amount": 0.375, "unit": "yd" }
+    },
+    {
+      "id": "lining",
+      "label": "Lining",
+      "role": "inner",
+      "required": false,
+      "compatibleMaterialTypes": ["fabric"],
+      "notes": "Inner mirror of crown + side + brim underside. Lightweight cotton, lawn, or satin. Visible on the brim underside if reversible.",
+      "estimatedQuantity": { "amount": 0.5, "unit": "yd" }
+    },
+    {
+      "id": "interfacing",
+      "label": "Interfacing / Stiffener",
+      "role": "structural",
+      "required": false,
+      "compatibleMaterialTypes": ["interfacing"],
+      "notes": "Fusible or sew-in stabilizer for brim (and optionally crown). Not visible in the final render; affects drape and brim stiffness.",
+      "estimatedQuantity": { "amount": 0.375, "unit": "yd" }
+    },
+    {
+      "id": "topstitching",
+      "label": "Topstitching / Trim",
+      "role": "accent",
+      "required": false,
+      "compatibleMaterialTypes": ["thread", "trim"],
+      "notes": "Concentric brim stitching, seam topstitching, optional binding, ribbon, or label.",
+      "estimatedQuantity": { "amount": 1, "unit": "spool" }
+    }
+  ],
+  "defaultViewAngles": [
+    { "id": "front", "label": "Front", "azimuthDeg": 0, "elevationDeg": 10 },
+    { "id": "front-right", "label": "Front Right", "azimuthDeg": 45, "elevationDeg": 10 },
+    { "id": "right", "label": "Right Side", "azimuthDeg": 90, "elevationDeg": 10 },
+    { "id": "back-right", "label": "Back Right", "azimuthDeg": 135, "elevationDeg": 10 },
+    { "id": "back", "label": "Back", "azimuthDeg": 180, "elevationDeg": 10 },
+    { "id": "back-left", "label": "Back Left", "azimuthDeg": 225, "elevationDeg": 10 },
+    { "id": "left", "label": "Left Side", "azimuthDeg": 270, "elevationDeg": 10 },
+    { "id": "front-left", "label": "Front Left", "azimuthDeg": 315, "elevationDeg": 10 },
+    { "id": "top", "label": "Top Down", "azimuthDeg": 0, "elevationDeg": 85 }
+  ],
+  "dimensionUnits": {
+    "length": "in",
+    "alternateLength": ["cm"],
+    "materialQuantity": "yd"
+  },
+  "measurements": [
+    { "id": "head-circumference", "label": "Head Circumference", "defaultValue": 22.5, "min": 18, "max": 26 },
+    { "id": "crown-depth", "label": "Crown Depth", "defaultValue": 3.5, "min": 2, "max": 6 },
+    { "id": "brim-width", "label": "Brim Width", "defaultValue": 2.5, "min": 1, "max": 5 }
+  ],
+  "compatibilityRules": [
+    {
+      "id": "brim-needs-interfacing",
+      "kind": "requires-companion-zone",
+      "severity": "info",
+      "zoneId": "brim",
+      "companionZoneId": "interfacing",
+      "message": "Brims usually need interfacing to hold their shape unless the outer fabric is heavyweight (canvas, denim, twill)."
+    },
+    {
+      "id": "crown-side-contrast",
+      "kind": "min-contrast",
+      "severity": "info",
+      "zoneIds": ["crown", "side-panel"],
+      "minRatio": 1.15,
+      "message": "Crown and side panel are nearly identical in color — fine for a monochrome look, but the color-block seam will be barely visible."
+    },
+    {
+      "id": "brim-topstitch-contrast",
+      "kind": "min-contrast",
+      "severity": "info",
+      "zoneIds": ["brim", "topstitching"],
+      "minRatio": 1.5,
+      "message": "Topstitching will blend into the brim. Choose a contrasting thread if you want the concentric stitch lines to show."
+    }
+  ],
+  "promptHints": [
+    "unstructured bucket hat with a flat oval crown, cylindrical side band, and downward-sloping brim",
+    "concentric topstitching rows on the brim"
+  ]
+}

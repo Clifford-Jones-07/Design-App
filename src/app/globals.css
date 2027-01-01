@@ -1,0 +1,204 @@
+@import "tailwindcss";
+
+/* Class-based dark mode: <html class="dark"> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Sidebar expanded state. The shell sets data-sidebar on its root:
+ *   "expanded"  → always expanded
+ *   "collapsed" → always icon rail
+ *   "auto"      → icon rail on tablet, expanded on desktop (≥ 64rem)
+ */
+@custom-variant sidebar-expanded {
+  &:where([data-sidebar="expanded"] *) {
+    @slot;
+  }
+  @media (width >= 64rem) {
+    &:where([data-sidebar="auto"] *) {
+      @slot;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Design tokens                                                        */
+/* Warm tactile craft aesthetic (spec 1.1 C) with a warm dark variant.  */
+/* ------------------------------------------------------------------ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces: linen & kraft */
+  --canvas: #f4ede1;
+  --surface: #fbf7f0;
+  --surface-sunken: #ece3d3;
+  --surface-raised: #ffffff;
+  --line: #e0d4bf;
+  --line-strong: #c4b08f;
+
+  /* Text: ink */
+  --ink: #2b2420;
+  --ink-muted: #65584c;
+  --ink-subtle: #8c7e6f;
+
+  /* Accent: terracotta (AA with --on-accent) */
+  --accent: #a8552f;
+  --accent-hover: #8f4626;
+  --accent-soft: #f3dfd2;
+  --on-accent: #fffaf5;
+
+  /* Supporting craft tones */
+  --kraft: #c9a678;
+  --kraft-soft: #efe2cc;
+  --success: #4f6b46;
+  --success-soft: #e1eadb;
+  --warning: #8a6414;
+  --warning-soft: #f5e7c4;
+  --danger: #a13a2f;
+  --danger-soft: #f6dcd7;
+
+  /* Neutral surround for swatches & drafts so material colors read true */
+  --swatch-surround: #8a8a8a;
+
+  --shadow-color: 35 25% 20%;
+  --texture-opacity: 0.05;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Surfaces: walnut workshop at night */
+  --canvas: #1d1814;
+  --surface: #26201b;
+  --surface-sunken: #171310;
+  --surface-raised: #302822;
+  --line: #3b322a;
+  --line-strong: #54463a;
+
+  --ink: #f1e8da;
+  --ink-muted: #bcad9a;
+  --ink-subtle: #8d7e6d;
+
+  --accent: #e08a5f;
+  --accent-hover: #eb9d75;
+  --accent-soft: #4a2d1f;
+  --on-accent: #1d1814;
+
+  --kraft: #b8956a;
+  --kraft-soft: #3a2f24;
+  --success: #93b487;
+  --success-soft: #26331f;
+  --warning: #e2b658;
+  --warning-soft: #3d3117;
+  --danger: #ec8a7e;
+  --danger-soft: #45221d;
+
+  --swatch-surround: #6f6f6f;
+
+  --shadow-color: 20 30% 3%;
+  --texture-opacity: 0.08;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-raised: var(--surface-raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-kraft: var(--kraft);
+  --color-kraft-soft: var(--kraft-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-swatch-surround: var(--swatch-surround);
+
+  --shadow-soft: 0 1px 2px hsl(var(--shadow-color) / 0.06), 0 2px 8px hsl(var(--shadow-color) / 0.06);
+  --shadow-lifted: 0 4px 12px hsl(var(--shadow-color) / 0.1), 0 16px 40px hsl(var(--shadow-color) / 0.14);
+}
+
+@theme {
+  /* Typography (spec 1.3 B): editorial serif headings, clean sans UI, mono callouts */
+  --font-serif: "Fraunces Variable", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  /* Layout tokens */
+  --spacing-sidebar: 15rem;
+  --spacing-rail: 4.25rem;
+  --spacing-topbar: 3.75rem;
+
+  --radius-card: 0.875rem;
+  --radius-control: 0.625rem;
+
+  --animate-toast-in: toast-in 180ms ease-out;
+  --animate-fade-in: fade-in 150ms ease-out;
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Base                                                                 */
+/* ------------------------------------------------------------------ */
+
+@layer base {
+  html {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+    /* Subtle woven-linen texture */
+    background-image:
+      repeating-linear-gradient(0deg, rgb(120 90 60 / var(--texture-opacity)) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, rgb(120 90 60 / var(--texture-opacity)) 0 1px, transparent 1px 4px);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  dialog::backdrop {
+    background: rgb(20 14 10 / 0.45);
+    backdrop-filter: blur(2px);
+  }
+}
