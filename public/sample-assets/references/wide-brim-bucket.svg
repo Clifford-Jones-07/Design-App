@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <rect width="640" height="480" fill="#DDD5C7"/>
+  <!-- Subtle technical drafting grid -->
+  <g stroke="#C8BEAD" stroke-width="1" opacity="0.6">
+    <path d="M0 80H640M0 160H640M0 240H640M0 320H640M0 400H640"/>
+    <path d="M80 0V480M160 0V480M240 0V480M320 0V480M400 0V480M480 0V480M560 0V480"/>
+  </g>
+  <!-- Soft contact shadow -->
+  <ellipse cx="320" cy="368" rx="205" ry="26" fill="#2B2420" opacity="0.12"/>
+  <!-- Wide sloped brim -->
+  <path d="M104 336C130 282 182 260 210 250H430C458 260 510 282 536 336C480 366 398 378 320 378C242 378 160 366 104 336Z" fill="#B58A60" stroke="#2B2420" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Brim underside hint -->
+  <path d="M134 342C196 364 258 370 320 370C382 370 444 364 506 342" stroke="#8C633F" stroke-width="2" stroke-dasharray="6 5"/>
+  <!-- Concentric brim topstitch lines -->
+  <path d="M136 320C196 342 258 350 320 350C382 350 444 342 504 320" stroke="#4D3B2C" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <path d="M158 298C210 318 266 326 320 326C374 326 430 318 482 298" stroke="#4D3B2C" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <path d="M180 278C226 294 274 302 320 302C366 302 414 294 460 278" stroke="#4D3B2C" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <!-- Tapered side panel -->
+  <path d="M210 250L228 134C228 134 268 150 320 150C372 150 412 134 412 134L430 250C394 266 356 272 320 272C284 272 246 266 210 250Z" fill="#C9A074" stroke="#2B2420" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Side panel eyelet details -->
+  <circle cx="270" cy="198" r="5" fill="#DDD5C7" stroke="#2B2420" stroke-width="2"/>
+  <circle cx="370" cy="198" r="5" fill="#DDD5C7" stroke="#2B2420" stroke-width="2"/>
+  <!-- Flat circular crown top -->
+  <ellipse cx="320" cy="134" rx="92" ry="24" fill="#D8B68F" stroke="#2B2420" stroke-width="3"/>
+  <ellipse cx="320" cy="134" rx="82" ry="18" stroke="#4D3B2C" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <!-- Subtle drafting dimension callout -->
+  <g stroke="#65584C" stroke-width="1.5">
+    <path d="M556 268L572 332"/>
+    <path d="M548 270L564 266M564 334L580 330"/>
+  </g>
+  <text x="28" y="40" fill="#65584C" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.5">SAMPLE SILHOUETTE · HEADWEAR</text>
+  <text x="28" y="454" fill="#65584C" font-family="ui-monospace, monospace" font-size="12">3.25 IN SLOPED BRIM · CONCENTRIC TOPSTITCH</text>
+</svg>

@@ -1,20 +1,29 @@
 "use client";
 
-import { Camera, ImagePlus, Images, Layers, Lightbulb } from "lucide-react";
+import { Camera, Images, Layers, Lightbulb } from "lucide-react";
 import { useState } from "react";
-import { Button, EmptyState, FileInputTrigger, Modal, PageHeader, Tabs, useToast } from "@/components/ui";
+import { ReferencesPanel } from "@/components/references";
+import { Badge, Button, EmptyState, FileInputTrigger, Modal, PageHeader, Tabs, useToast } from "@/components/ui";
+import type { ReferenceImage } from "@/types";
 
 export type LibraryTab = "references" | "materials";
 
-export function LibraryView({ initialTab }: { initialTab: LibraryTab }) {
+export function LibraryView({
+  initialTab,
+  initialReferences,
+}: {
+  initialTab: LibraryTab;
+  initialReferences: ReferenceImage[];
+}) {
   const { toast } = useToast();
   const [tipsOpen, setTipsOpen] = useState(false);
+  const [referenceCount, setReferenceCount] = useState(initialReferences.length);
 
-  // Phase 2: files are only acknowledged, not stored.
-  const onPicked = (kind: string) => (files: File[]) =>
+  // Materials-on-Hand capture arrives in a later phase — out of scope for Phase 3.
+  const onMaterialPicked = (files: File[]) =>
     toast({
-      title: `${files.length} ${kind} selected`,
-      description: "Saving to your Library arrives in the next phase — nothing was uploaded.",
+      title: `${files.length} material photo(s) selected`,
+      description: "Materials-on-Hand capture arrives in the next phase — nothing was uploaded.",
     });
 
   return (
@@ -43,16 +52,15 @@ export function LibraryView({ initialTab }: { initialTab: LibraryTab }) {
             value: "references",
             label: "References",
             icon: <Images />,
+            meta: (
+              <Badge variant="neutral" mono>
+                {referenceCount}
+              </Badge>
+            ),
             content: (
-              <EmptyState
-                icon={<Images />}
-                title="No reference images yet"
-                description="Add inspiration photos, then tag each one by what it contributes: silhouette, structure, detail or mood."
-                action={
-                  <FileInputTrigger icon={<ImagePlus />} onFilesSelected={onPicked("reference image(s)")}>
-                    Add reference images
-                  </FileInputTrigger>
-                }
+              <ReferencesPanel
+                initialReferences={initialReferences}
+                onCountChange={setReferenceCount}
               />
             ),
           },
@@ -66,7 +74,7 @@ export function LibraryView({ initialTab }: { initialTab: LibraryTab }) {
                 title="No materials on hand"
                 description="Photograph fabrics, interfacing, thread and trims. Colors are extracted automatically and you can track how much you have."
                 action={
-                  <FileInputTrigger icon={<Camera />} onFilesSelected={onPicked("material photo(s)")}>
+                  <FileInputTrigger icon={<Camera />} onFilesSelected={onMaterialPicked}>
                     Add material photos
                   </FileInputTrigger>
                 }
@@ -79,15 +87,15 @@ export function LibraryView({ initialTab }: { initialTab: LibraryTab }) {
       <Modal
         open={tipsOpen}
         onOpenChange={setTipsOpen}
-        title="Photographing materials"
-        description="Better photos mean more faithful drafts."
+        title="Photographing references & materials"
+        description="Clear, evenly lit photos make silhouettes and details easier to preserve."
         footer={<Button onClick={() => setTipsOpen(false)}>Got it</Button>}
       >
         <ul className="list-disc space-y-2 pl-5 text-sm text-ink-muted">
-          <li>Lay the material flat and fill the frame.</li>
-          <li>Use soft daylight — avoid warm lamps and direct flash.</li>
-          <li>Include a ruler or coin so pattern scale can be preserved.</li>
-          <li>Shoot both sides if the reverse will show (e.g. brim underside).</li>
+          <li>Shoot silhouettes against a calm backdrop so edges and brim slopes read cleanly.</li>
+          <li>Use soft daylight — avoid harsh shadows or direct flash.</li>
+          <li>Drop pins on key details (stitching rows, seam joins, proportions) right inside the detail modal.</li>
+          <li>Include multiple angles when construction details differ on the front, side, or underside.</li>
         </ul>
       </Modal>
     </div>

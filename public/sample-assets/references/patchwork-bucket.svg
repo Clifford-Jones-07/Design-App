@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <rect width="640" height="480" fill="#D9D2C7"/>
+  <g stroke="#C6BEB1" stroke-width="1" opacity="0.6">
+    <path d="M0 80H640M0 160H640M0 240H640M0 320H640M0 400H640"/>
+    <path d="M80 0V480M160 0V480M240 0V480M320 0V480M400 0V480M480 0V480M560 0V480"/>
+  </g>
+  <ellipse cx="320" cy="364" rx="175" ry="22" fill="#2B2420" opacity="0.11"/>
+  <!-- Shorter softly upturned brim -->
+  <path d="M148 318C170 282 194 270 214 262H426C446 270 470 282 492 318C446 346 384 358 320 358C256 358 194 346 148 318Z" fill="#5D7254" stroke="#2B2420" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Patchwork side panel left -->
+  <path d="M214 262L224 142C242 150 264 155 288 158L282 276C256 274 232 269 214 262Z" fill="#B7663D" stroke="#2B2420" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Patchwork side panel center -->
+  <path d="M288 158C310 160 330 160 352 158L358 276C334 278 306 278 282 276L288 158Z" fill="#E4D6BE" stroke="#2B2420" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Patchwork side panel right -->
+  <path d="M352 158C376 155 398 150 416 142L426 262C408 269 384 274 358 276L352 158Z" fill="#4C5D6B" stroke="#2B2420" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Soft rounded crown -->
+  <ellipse cx="320" cy="142" rx="96" ry="26" fill="#C9A678" stroke="#2B2420" stroke-width="3"/>
+  <!-- Subtle panel seam stitch accents -->
+  <path d="M288 162L282 272M352 162L358 272" stroke="#2B2420" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <path d="M174 316C222 336 270 344 320 344C370 344 418 336 466 316" stroke="#2B2420" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="28" y="40" fill="#65584C" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.5">SAMPLE SILHOUETTE · HEADWEAR</text>
+  <text x="28" y="454" fill="#65584C" font-family="ui-monospace, monospace" font-size="12">COLOR-BLOCKED PANELS · SHORT SOFT BRIM</text>
+</svg>

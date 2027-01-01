@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <rect width="640" height="480" fill="#DAD4CA"/>
+  <g stroke="#C6BEB1" stroke-width="1" opacity="0.6">
+    <path d="M0 80H640M0 160H640M0 240H640M0 320H640M0 400H640"/>
+    <path d="M80 0V480M160 0V480M240 0V480M320 0V480M400 0V480M480 0V480M560 0V480"/>
+  </g>
+  <ellipse cx="320" cy="404" rx="150" ry="18" fill="#2B2420" opacity="0.11"/>
+  <!-- Continuous webbing handles -->
+  <path d="M254 186V110C254 78 282 62 320 62C358 62 386 78 386 110V186" stroke="#2B2420" stroke-width="18" stroke-linecap="round"/>
+  <path d="M254 186V110C254 78 282 62 320 62C358 62 386 78 386 110V186" stroke="#A8552F" stroke-width="12" stroke-linecap="round"/>
+  <!-- Main canvas body -->
+  <rect x="182" y="182" width="276" height="214" rx="10" fill="#EFE4D2" stroke="#2B2420" stroke-width="3"/>
+  <!-- Reinforced contrast base gusset -->
+  <path d="M182 326H458V386C458 391.5 453.5 396 448 396H192C186.5 396 182 391.5 182 386V326Z" fill="#7D5C43" stroke="#2B2420" stroke-width="3"/>
+  <!-- Continuous vertical strap extensions -->
+  <rect x="245" y="182" width="18" height="214" fill="#A8552F" stroke="#2B2420" stroke-width="2.5"/>
+  <rect x="377" y="182" width="18" height="214" fill="#A8552F" stroke="#2B2420" stroke-width="2.5"/>
+  <!-- Center slip pocket -->
+  <rect x="263" y="226" width="114" height="100" fill="#E6D8C0" stroke="#2B2420" stroke-width="2"/>
+  <path d="M263 236H377" stroke="#65584C" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <!-- Box-stitch anchor marks -->
+  <path d="M248 188L260 206M260 188L248 206M380 188L392 206M392 188L380 206" stroke="#EFE4D2" stroke-width="1.4"/>
+  <text x="28" y="40" fill="#65584C" font-family="ui-monospace, monospace" font-size="13" letter-spacing="1.5">SAMPLE SILHOUETTE · APPAREL</text>
+  <text x="28" y="454" fill="#65584C" font-family="ui-monospace, monospace" font-size="12">BOX GUSSET · CONTINUOUS WEBBING STRAPS</text>
+</svg>
