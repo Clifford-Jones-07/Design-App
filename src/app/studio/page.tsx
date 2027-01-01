@@ -7,10 +7,11 @@ export const dynamic = "force-dynamic";
 
 export default async function StudioPage() {
   const storage = getStorage();
-  const [initialReferences, initialMaterials, initialProjects] = await Promise.all([
+  const [initialReferences, initialMaterials, initialProjects, initialDrafts] = await Promise.all([
     storage.listReferences(),
     storage.listMaterials(),
     storage.listProjects(),
+    storage.listDrafts(),
   ]);
 
   return (
@@ -18,6 +19,7 @@ export default async function StudioPage() {
       initialReferences={initialReferences}
       initialMaterials={initialMaterials}
       initialProjects={initialProjects}
+      initialDrafts={initialDrafts}
     />
   );
 }

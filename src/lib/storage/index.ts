@@ -24,12 +24,14 @@ export function getStorage(): StorageAdapter {
 }
 
 export { createSqliteStorageAdapter } from "./sqlite-adapter";
-export { LocalDiskBlobStore } from "./local-blob-store";
+export { LocalDiskBlobStore, SAFE_DRAFT_FILENAME_REGEX } from "./local-blob-store";
 export type {
   BlobStore,
+  CreateDraftStorageInput,
   CreateMaterialStorageInput,
   CreateProjectStorageInput,
   CreateReferenceStorageInput,
+  DraftAssetInput,
   MaterialFilter,
   ReferenceFilter,
   StorageAdapter,

@@ -55,6 +55,24 @@ export const designProjectsTable = sqliteTable("design_projects", {
   updatedAt: text("updated_at").notNull(),
 });
 
+export const designDraftsTable = sqliteTable("design_drafts", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id").notNull(),
+  version: integer("version").notNull(),
+  selectedReferenceIdsJson: text("selected_reference_ids_json").notNull().default("[]"),
+  zoneMaterialsJson: text("zone_materials_json").notNull().default("[]"),
+  stylePresetJson: text("style_preset_json").notNull(),
+  compiledPrompt: text("compiled_prompt").notNull(),
+  outputImageUrl: text("output_image_url"),
+  outputStorageKey: text("output_storage_key"),
+  turnaroundFramesJson: text("turnaround_frames_json").notNull().default("[]"),
+  frameStorageKeysJson: text("frame_storage_keys_json").notNull().default("[]"),
+  engineId: text("engine_id").notNull(),
+  status: text("status").notNull().default("complete"),
+  notes: text("notes").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+});
+
 export const storageMetaTable = sqliteTable("storage_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
@@ -66,3 +84,5 @@ export type MaterialSwatchRow = typeof materialSwatchesTable.$inferSelect;
 export type NewMaterialSwatchRow = typeof materialSwatchesTable.$inferInsert;
 export type DesignProjectRow = typeof designProjectsTable.$inferSelect;
 export type NewDesignProjectRow = typeof designProjectsTable.$inferInsert;
+export type DesignDraftRow = typeof designDraftsTable.$inferSelect;
+export type NewDesignDraftRow = typeof designDraftsTable.$inferInsert;

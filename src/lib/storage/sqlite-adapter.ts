@@ -9,7 +9,9 @@ import { SAMPLE_REFERENCES } from "@/data/sample-references";
 import { sanitizeFilenameStem } from "@/lib/validators/reference";
 import {
   DEFAULT_STYLE_PRESET,
+  type DesignDraft,
   type DesignProject,
+  type DraftStatus,
   type Id,
   type MaterialFinish,
   type MaterialStockStatus,
@@ -22,20 +24,24 @@ import {
   type QuantityUnit,
   type ReferenceImage,
   type StylePreset,
+  type TurnaroundFrame,
   type ZoneMaterialMapping,
 } from "@/types";
 import { LocalDiskBlobStore } from "./local-blob-store";
 import {
+  designDraftsTable,
   designProjectsTable,
   materialSwatchesTable,
   referenceImagesTable,
   storageMetaTable,
+  type DesignDraftRow,
   type DesignProjectRow,
   type MaterialSwatchRow,
   type ReferenceImageRow,
 } from "./schema";
 import type {
   BlobStore,
+  CreateDraftStorageInput,
   CreateMaterialStorageInput,
   CreateProjectStorageInput,
   CreateReferenceStorageInput,
@@ -114,6 +120,27 @@ CREATE TABLE IF NOT EXISTS design_projects (
 
 CREATE INDEX IF NOT EXISTS idx_design_projects_blueprint ON design_projects(blueprint_id);
 CREATE INDEX IF NOT EXISTS idx_design_projects_updated_at ON design_projects(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS design_drafts (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  selected_reference_ids_json TEXT NOT NULL DEFAULT '[]',
+  zone_materials_json TEXT NOT NULL DEFAULT '[]',
+  style_preset_json TEXT NOT NULL,
+  compiled_prompt TEXT NOT NULL,
+  output_image_url TEXT,
+  output_storage_key TEXT,
+  turnaround_frames_json TEXT NOT NULL DEFAULT '[]',
+  frame_storage_keys_json TEXT NOT NULL DEFAULT '[]',
+  engine_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'complete',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_design_drafts_project ON design_drafts(project_id, version DESC);
+CREATE INDEX IF NOT EXISTS idx_design_drafts_created_at ON design_drafts(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS storage_meta (
   key TEXT PRIMARY KEY,
@@ -206,6 +233,24 @@ function rowToProject(row: DesignProjectRow): DesignProject {
     notes: row.notes,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+function rowToDraft(row: DesignDraftRow): DesignDraft {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    version: row.version,
+    selectedReferenceIds: parseJsonArray<Id>(row.selectedReferenceIdsJson),
+    zoneMaterials: parseJsonArray<ZoneMaterialMapping>(row.zoneMaterialsJson),
+    stylePreset: parseJsonObject<StylePreset>(row.stylePresetJson, DEFAULT_STYLE_PRESET),
+    compiledPrompt: row.compiledPrompt,
+    outputImageUrl: row.outputImageUrl ?? null,
+    turnaroundFrames: parseJsonArray<TurnaroundFrame>(row.turnaroundFramesJson),
+    engineId: row.engineId,
+    status: row.status as DraftStatus,
+    notes: row.notes,
+    createdAt: row.createdAt,
   };
 }
 
@@ -683,6 +728,119 @@ export function createSqliteStorageAdapter(options: SqliteStorageOptions): Stora
       if (!existing) return false;
       await db.delete(designProjectsTable).where(eq(designProjectsTable.id, id)).run();
       return true;
+    },
+
+    async listDrafts(projectId?: Id): Promise<DesignDraft[]> {
+      const rows = projectId
+        ? await db
+            .select()
+            .from(designDraftsTable)
+            .where(eq(designDraftsTable.projectId, projectId))
+            .orderBy(desc(designDraftsTable.version), desc(designDraftsTable.createdAt))
+            .all()
+        : await db
+            .select()
+            .from(designDraftsTable)
+            .orderBy(desc(designDraftsTable.createdAt), desc(designDraftsTable.version))
+            .all();
+      return rows.map(rowToDraft);
+    },
+
+    async getDraft(id: Id): Promise<DesignDraft | null> {
+      const row = await db.select().from(designDraftsTable).where(eq(designDraftsTable.id, id)).get();
+      return row ? rowToDraft(row) : null;
+    },
+
+    async createDraft(input: CreateDraftStorageInput): Promise<DesignDraft> {
+      const id = randomUUID();
+      const now = new Date().toISOString();
+
+      // Compute next incremented version number per project (v1, v2, ...)
+      const latest = await db
+        .select()
+        .from(designDraftsTable)
+        .where(eq(designDraftsTable.projectId, input.projectId))
+        .orderBy(desc(designDraftsTable.version))
+        .get();
+      const version = (latest?.version ?? 0) + 1;
+
+      const writtenKeys: string[] = [];
+      let outputImageUrl: string | null = null;
+      let outputStorageKey: string | null = null;
+      const storedFrames: TurnaroundFrame[] = [];
+      const frameStorageKeys: string[] = [];
+
+      try {
+        if (input.turnaroundFrames && input.turnaroundFrames.length > 0) {
+          for (const frame of input.turnaroundFrames) {
+            const safeAngle = sanitizeFilenameStem(frame.angleId).slice(0, 24) || "angle";
+            const safeFilename = `${id}-v${version}-${safeAngle}${frame.extension}`;
+            const blob = await blobStore.putDraftImage({
+              bytes: frame.bytes,
+              safeFilename,
+              mimeType: frame.mimeType,
+            });
+            writtenKeys.push(blob.storageKey);
+            frameStorageKeys.push(blob.storageKey);
+            storedFrames.push({ angleId: frame.angleId, imageUrl: blob.publicUrl });
+          }
+          outputImageUrl = storedFrames[0]?.imageUrl ?? null;
+          outputStorageKey = frameStorageKeys[0] ?? null;
+        } else if (input.hero) {
+          const safeFilename = `${id}-v${version}-hero${input.hero.extension}`;
+          const blob = await blobStore.putDraftImage({
+            bytes: input.hero.bytes,
+            safeFilename,
+            mimeType: input.hero.mimeType,
+          });
+          writtenKeys.push(blob.storageKey);
+          outputImageUrl = blob.publicUrl;
+          outputStorageKey = blob.storageKey;
+        }
+
+        const row = {
+          id,
+          projectId: input.projectId,
+          version,
+          selectedReferenceIdsJson: JSON.stringify(input.selectedReferenceIds),
+          zoneMaterialsJson: JSON.stringify(input.zoneMaterials),
+          stylePresetJson: JSON.stringify(input.stylePreset),
+          compiledPrompt: input.compiledPrompt,
+          outputImageUrl,
+          outputStorageKey,
+          turnaroundFramesJson: JSON.stringify(storedFrames),
+          frameStorageKeysJson: JSON.stringify(frameStorageKeys),
+          engineId: input.engineId,
+          status: input.status ?? "complete",
+          notes: input.notes,
+          createdAt: now,
+        };
+
+        await db.insert(designDraftsTable).values(row).run();
+        return rowToDraft(row);
+      } catch (err) {
+        for (const key of writtenKeys) {
+          await blobStore.delete(key);
+        }
+        throw err;
+      }
+    },
+
+    async deleteDraft(id: Id): Promise<boolean> {
+      const existing = await db.select().from(designDraftsTable).where(eq(designDraftsTable.id, id)).get();
+      if (!existing) return false;
+      await db.delete(designDraftsTable).where(eq(designDraftsTable.id, id)).run();
+
+      const keys = new Set<string>(parseJsonArray<string>(existing.frameStorageKeysJson));
+      if (existing.outputStorageKey) keys.add(existing.outputStorageKey);
+      for (const key of keys) {
+        await blobStore.delete(key);
+      }
+      return true;
+    },
+
+    async readDraftFile(safeFilename: string) {
+      return blobStore.getDraftImage(safeFilename);
     },
 
     close() {

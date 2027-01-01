@@ -1,26 +1,25 @@
-/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import {
   AlertCircle,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Loader2,
+  RefreshCw,
   Save,
-  Sparkles,
   Wand2,
+  X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlueprints } from "@/components/layout/blueprint-context";
-import { Badge, Button, Card, EmptyState, Modal, PageHeader, useToast } from "@/components/ui";
-import { MATERIAL_TYPE_META } from "@/data/materials";
+import { Badge, Button, EmptyState, PageHeader, useToast } from "@/components/ui";
 import { compileDesignBrief, FIDELITY_PROMPTS } from "@/lib/composer";
 import { cn } from "@/lib/utils/cn";
 import { useStoredValue } from "@/lib/utils/local-store";
 import {
   DEFAULT_STYLE_PRESET,
+  type DesignDraft,
   type DesignProject,
   type MaterialSwatch,
   type ProductBlueprint,
@@ -30,6 +29,7 @@ import {
   type ZoneMaterialMapping,
 } from "@/types";
 import { DesignBriefInspector } from "./design-brief-inspector";
+import { DraftPreviewStage } from "./draft-preview-stage";
 import { DraftSettingsPanel } from "./draft-settings-panel";
 import { ReferenceTray } from "./reference-tray";
 import { ZoneAssignmentBoard } from "./zone-assignment-board";
@@ -41,20 +41,23 @@ export interface StudioWorkspaceProps {
   initialReferences: ReferenceImage[];
   initialMaterials: MaterialSwatch[];
   initialProjects: DesignProject[];
+  initialDrafts: DesignDraft[];
 }
 
 /**
  * Interactive Design Composer Workspace (spec 3.1 D):
  * Blueprint-driven wrapper that keys the inner editor by active blueprint ID so
- * switching blueprints cleanly loads the right saved project without effect cascades.
+ * switching blueprints cleanly loads the right saved project and draft history.
  */
 export function StudioWorkspace({
   initialReferences,
   initialMaterials,
   initialProjects,
+  initialDrafts,
 }: StudioWorkspaceProps) {
   const { active } = useBlueprints();
   const [projects, setProjects] = useState<DesignProject[]>(initialProjects);
+  const [drafts, setDrafts] = useState<DesignDraft[]>(initialDrafts);
 
   if (!active) {
     return (
@@ -66,12 +69,16 @@ export function StudioWorkspace({
   }
 
   const savedForBlueprint = projects.find((p) => p.blueprintId === active.id) ?? null;
+  const projectDrafts = savedForBlueprint
+    ? drafts.filter((d) => d.projectId === savedForBlueprint.id)
+    : [];
 
   return (
     <StudioComposerEditor
       key={active.id}
       blueprint={active}
       initialProject={savedForBlueprint}
+      projectDrafts={projectDrafts}
       references={initialReferences}
       materials={initialMaterials}
       onProjectSaved={(saved) => {
@@ -79,6 +86,9 @@ export function StudioWorkspace({
           const exists = prev.some((p) => p.id === saved.id);
           return exists ? prev.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...prev];
         });
+      }}
+      onDraftGenerated={(draft) => {
+        setDrafts((prev) => [draft, ...prev.filter((d) => d.id !== draft.id)]);
       }}
     />
   );
@@ -96,15 +106,19 @@ interface EditorDraftState {
 function StudioComposerEditor({
   blueprint,
   initialProject,
+  projectDrafts,
   references,
   materials,
   onProjectSaved,
+  onDraftGenerated,
 }: {
   blueprint: ProductBlueprint;
   initialProject: DesignProject | null;
+  projectDrafts: DesignDraft[];
   references: ReferenceImage[];
   materials: MaterialSwatch[];
   onProjectSaved: (saved: DesignProject) => void;
+  onDraftGenerated: (draft: DesignDraft) => void;
 }) {
   const { toast } = useToast();
   const [guide, setGuide] = useStoredValue<"shown" | "hidden">(GUIDE_KEY, "shown", isGuideState);
@@ -120,11 +134,18 @@ function StudioComposerEditor({
     notes: initialProject?.notes ?? "",
   }));
 
-  const [saveStatus, setSaveStatus] = useState<"saved" | "dirty" | "saving" | "error">(
-    initialProject ? "saved" : "saved",
-  );
+  const [saveStatus, setSaveStatus] = useState<"saved" | "dirty" | "saving" | "error">("saved");
   const [showValidation, setShowValidation] = useState(false);
-  const [phase6ModalOpen, setPhase6ModalOpen] = useState(false);
+
+  // Phase 6 generation state
+  const [generating, setGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState<{
+    message: string;
+    retryable?: boolean;
+    cancelled?: boolean;
+  } | null>(null);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(projectDrafts[0]?.id ?? null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const referencesById = useMemo(() => new Map(references.map((r) => [r.id, r])), [references]);
   const materialsById = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
@@ -215,12 +236,25 @@ function StudioComposerEditor({
     return () => window.clearTimeout(timer);
   }, [state, saveStatus, persistProject]);
 
+  // Abort any in-flight generation on unmount
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
   const updateDraft = (updater: (prev: EditorDraftState) => EditorDraftState) => {
     setState(updater);
     setSaveStatus("dirty");
   };
 
+  const handleCancelGeneration = () => {
+    abortRef.current?.abort();
+  };
+
   const handleGenerateClick = async () => {
+    if (generating) return;
+
     if (!brief.compatibility.readyToGenerate) {
       setShowValidation(true);
       const missingNames = brief.compatibility.missingRequiredZones.map((z) => z.label).join(", ");
@@ -233,16 +267,92 @@ function StudioComposerEditor({
     }
 
     setShowValidation(false);
-    if (saveStatus === "dirty" || !state.projectId) {
-      await persistProject(state, false);
+    setGenerationError(null);
+    setGenerating(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const response = await fetch("/api/drafts/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          projectId: state.projectId ?? undefined,
+          project: {
+            id: state.projectId ?? undefined,
+            title: state.title.trim() || `Untitled ${blueprint.name}`,
+            blueprintId: blueprint.id,
+            references: state.references,
+            zoneMaterials: state.zoneMaterials,
+            stylePreset: state.stylePreset,
+            notes: state.notes,
+          },
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        draft?: DesignDraft;
+        project?: DesignProject;
+        engine?: { id: string; label: string; isLive: boolean };
+        error?: string;
+        retryable?: boolean;
+      };
+
+      if (!response.ok || !payload.draft) {
+        setGenerationError({
+          message: payload.error || "Draft generation failed. Please try again.",
+          retryable: payload.retryable ?? response.status >= 500,
+        });
+        toast({
+          title: "Generation failed",
+          description: payload.error || "Could not generate draft.",
+          variant: "error",
+        });
+        return;
+      }
+
+      if (payload.project) {
+        setState((prev) =>
+          prev.projectId === payload.project!.id ? prev : { ...prev, projectId: payload.project!.id },
+        );
+        setSaveStatus("saved");
+        onProjectSaved(payload.project);
+      }
+
+      onDraftGenerated(payload.draft);
+      setActiveDraftId(payload.draft.id);
+      toast({
+        title: `Draft v${payload.draft.version} generated`,
+        description: `Saved via ${payload.engine?.label ?? payload.draft.engineId}.`,
+        variant: "success",
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setGenerationError({
+          message: "Draft generation was cancelled before completion.",
+          cancelled: true,
+          retryable: true,
+        });
+        toast({ title: "Generation cancelled", description: "No draft version was saved." });
+      } else {
+        const message = err instanceof Error ? err.message : "Network error while generating draft.";
+        setGenerationError({ message, retryable: true });
+        toast({ title: "Generation failed", description: message, variant: "error" });
+      }
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+      setGenerating(false);
     }
-    setPhase6ModalOpen(true);
   };
 
   const requiredZones = blueprint.zones.filter((z) => z.required);
   const filledRequired = requiredZones.length - brief.compatibility.missingRequiredZones.length;
   const heroRef = brief.structured.references[0] ?? null;
-  const assignedZones = brief.structured.zones.filter((z) => z.assignedMaterial !== null);
+  const latestDraft = projectDrafts[0] ?? null;
 
   const guideSteps = [
     {
@@ -265,9 +375,13 @@ function StudioComposerEditor({
     },
     {
       id: "generate",
-      label: "Compile & Generate",
-      hint: brief.compatibility.readyToGenerate ? "Ready for Phase 6 Engine" : "Complete required zones",
-      done: false,
+      label: "Generate Draft",
+      hint: latestDraft
+        ? `Latest: v${latestDraft.version} (${latestDraft.engineId})`
+        : brief.compatibility.readyToGenerate
+          ? "Ready to render v1"
+          : "Complete required zones",
+      done: Boolean(latestDraft),
     },
   ];
 
@@ -285,7 +399,7 @@ function StudioComposerEditor({
               variant="secondary"
               size="sm"
               onClick={() => void persistProject(state, true)}
-              disabled={saveStatus === "saving"}
+              disabled={saveStatus === "saving" || generating}
               leadingIcon={
                 saveStatus === "saving" ? (
                   <Loader2 className="animate-spin" />
@@ -302,8 +416,12 @@ function StudioComposerEditor({
                   ? "Saved"
                   : "Save project"}
             </Button>
-            <Button leadingIcon={<Wand2 />} onClick={() => void handleGenerateClick()}>
-              Generate draft
+            <Button
+              leadingIcon={generating ? <Loader2 className="animate-spin" /> : <Wand2 />}
+              onClick={() => void handleGenerateClick()}
+              disabled={generating}
+            >
+              {generating ? "Generating…" : latestDraft ? `Generate v${latestDraft.version + 1}` : "Generate draft"}
             </Button>
           </div>
         }
@@ -325,6 +443,11 @@ function StudioComposerEditor({
           />
         </label>
         <div className="flex items-center gap-2 text-xs text-ink-muted">
+          {latestDraft && (
+            <Badge variant="accent" mono>
+              {projectDrafts.length} draft{projectDrafts.length === 1 ? "" : "s"} · v{latestDraft.version}
+            </Badge>
+          )}
           <Badge variant={saveStatus === "error" ? "danger" : saveStatus === "dirty" ? "warning" : "neutral"} mono>
             {saveStatus === "saving"
               ? "Auto-saving…"
@@ -353,6 +476,50 @@ function StudioComposerEditor({
               <strong>{brief.compatibility.missingRequiredZones.map((z) => z.label).join(", ")}</strong>. Assign a
               material swatch to each highlighted row in the Zone Assignment Board.
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Generation error / cancel banner */}
+      {generationError && (
+        <div
+          role="alert"
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border px-4 py-3 text-sm",
+            generationError.cancelled
+              ? "border-warning/45 bg-warning-soft/55 text-warning"
+              : "border-danger/45 bg-danger-soft/65 text-danger",
+          )}
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="font-semibold">
+                {generationError.cancelled ? "Draft generation cancelled" : "Could not generate draft"}
+              </p>
+              <p className="mt-0.5 text-xs">{generationError.message}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {generationError.retryable && (
+              <Button
+                size="sm"
+                variant="secondary"
+                leadingIcon={<RefreshCw />}
+                onClick={() => void handleGenerateClick()}
+              >
+                Try again
+              </Button>
+            )}
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Dismiss error"
+              onClick={() => setGenerationError(null)}
+              className="size-8"
+            >
+              <X className="size-4" />
+            </Button>
           </div>
         </div>
       )}
@@ -411,7 +578,7 @@ function StudioComposerEditor({
         )}
       </section>
 
-      {/* Split-screen workspace: Reference Tray | Center Canvas + Settings + Brief | Zone Assignment Board */}
+      {/* Split-screen workspace: Reference Tray | Center Stage + Settings + Brief | Zone Assignment Board */}
       <div className="grid gap-5 xl:grid-cols-[18rem_minmax(0,1fr)_22rem] xl:items-start">
         {/* Left: Reference Tray */}
         <div className="order-2 min-w-0 xl:order-1">
@@ -423,104 +590,19 @@ function StudioComposerEditor({
           />
         </div>
 
-        {/* Center: Live Composition Stage + Draft Settings + Compiled Brief Inspector */}
+        {/* Center: Draft Preview Stage + Draft Settings + Compiled Brief Inspector */}
         <div className="order-1 flex min-w-0 flex-col gap-5 xl:order-2">
-          {/* Live Composition Preview Stage */}
-          <Card className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-4 text-accent" />
-                <span className="text-sm font-semibold text-ink">Composition Preview</span>
-              </div>
-              <Badge variant={brief.compatibility.readyToGenerate ? "success" : "outline"} mono>
-                {brief.compatibility.readyToGenerate
-                  ? "All required zones ready"
-                  : `${brief.compatibility.missingRequiredZones.length} required remaining`}
-              </Badge>
-            </div>
+          <DraftPreviewStage
+            blueprint={blueprint}
+            brief={brief}
+            materialsById={materialsById}
+            drafts={projectDrafts}
+            activeDraftId={activeDraftId}
+            onSelectDraft={setActiveDraftId}
+            generating={generating}
+            onCancelGeneration={handleCancelGeneration}
+          />
 
-            <div className="grid gap-4 bg-swatch-surround/25 p-4 md:grid-cols-[1.1fr_1fr]">
-              {/* Hero reference preview */}
-              <div className="flex flex-col overflow-hidden rounded-[var(--radius-control)] border border-line bg-surface">
-                <div className="aspect-[4/3] w-full bg-swatch-surround/25">
-                  {heroRef ? (
-                    <img
-                      src={heroRef.imageUrl}
-                      alt={heroRef.title}
-                      className="h-full w-full object-contain"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center p-4 text-center text-xs text-ink-subtle">
-                      Pick a primary hero reference in the Reference Tray
-                    </div>
-                  )}
-                </div>
-                <div className="border-t border-line px-3 py-2">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
-                    Hero Silhouette
-                  </p>
-                  <p className="truncate text-xs font-semibold text-ink">
-                    {heroRef ? heroRef.title : "Blueprint proportions only"}
-                  </p>
-                </div>
-              </div>
-
-              {/* Assigned zone swatch summary */}
-              <div className="flex flex-col justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-surface p-3.5">
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
-                    Assigned Zone Swatches ({assignedZones.length}/{blueprint.zones.length})
-                  </p>
-                  {assignedZones.length > 0 ? (
-                    <ul className="mt-2 space-y-2">
-                      {assignedZones.map((z) => {
-                        const mat = materialsById.get(z.assignedMaterial!.id);
-                        return (
-                          <li key={z.zoneId} className="flex items-center gap-2 text-xs">
-                            <span className="size-7 shrink-0 overflow-hidden rounded border border-line bg-swatch-surround/25">
-                              {mat && (
-                                <img
-                                  src={mat.thumbnailUrl ?? mat.photoUrl}
-                                  alt={mat.name}
-                                  className="h-full w-full object-cover"
-                                />
-                              )}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <span className="block truncate font-semibold text-ink">{z.label}</span>
-                              <span className="block truncate text-[11px] text-ink-muted">
-                                {z.assignedMaterial!.name}
-                              </span>
-                            </div>
-                            <div className="flex shrink-0 gap-0.5">
-                              {z.assignedMaterial!.dominantHexes.slice(0, 3).map((hex) => (
-                                <span
-                                  key={hex}
-                                  title={hex}
-                                  style={{ backgroundColor: hex }}
-                                  className="size-3.5 rounded-full border border-ink/20"
-                                />
-                              ))}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="mt-3 text-xs text-ink-muted">
-                      Assign material swatches on the right to see your zone colorway assemble live.
-                    </p>
-                  )}
-                </div>
-
-                <div className="border-t border-line pt-2.5 text-[11px] text-ink-subtle">
-                  Phase 6 <span className="font-mono">DraftEngine</span> will render this brief into visual drafts.
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          {/* Draft Settings */}
           <DraftSettingsPanel
             blueprint={blueprint}
             stylePreset={state.stylePreset}
@@ -529,7 +611,6 @@ function StudioComposerEditor({
             onMakerNotesChange={(notes) => updateDraft((p) => ({ ...p, notes }))}
           />
 
-          {/* Live Compiled Design Brief Inspector */}
           <DesignBriefInspector brief={brief} />
         </div>
 
@@ -544,69 +625,6 @@ function StudioComposerEditor({
           />
         </div>
       </div>
-
-      {/* Phase 6 Engine Readiness Preview Modal (no live AI calls yet) */}
-      <Modal
-        open={phase6ModalOpen}
-        onOpenChange={setPhase6ModalOpen}
-        title="Ready for Phase 6 Engine"
-        description="All required blueprint zones are validated and your Design Brief is compiled."
-        className="w-[min(46rem,calc(100vw-2rem))]"
-        footer={
-          <Button onClick={() => setPhase6ModalOpen(false)}>Back to Studio</Button>
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-success/35 bg-success-soft/45 px-3.5 py-3 text-sm text-success">
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-            <div>
-              <p className="font-semibold">
-                {blueprint.name} brief validated &amp; saved
-              </p>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                Live image generation is deferred to Phase 6 (<span className="font-mono">DraftEngine</span>).
-                Below is the exact payload queued for generation.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-[var(--radius-control)] border border-line bg-surface-raised p-3">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
-                References ({brief.structured.references.length})
-              </p>
-              <p className="mt-1 text-sm font-semibold text-ink">
-                {heroRef ? heroRef.title : "Blueprint proportions only"}
-              </p>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                {brief.structured.draftSettings.renderMode} · {brief.structured.draftSettings.angles.length} view
-                angle{brief.structured.draftSettings.angles.length === 1 ? "" : "s"} ·{" "}
-                {FIDELITY_PROMPTS[brief.structured.draftSettings.creativeFreedom].label} fidelity
-              </p>
-            </div>
-
-            <div className="rounded-[var(--radius-control)] border border-line bg-surface-raised p-3">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
-                Assigned Zones ({assignedZones.length}/{blueprint.zones.length})
-              </p>
-              <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
-                {assignedZones.map((z) => (
-                  <li key={z.zoneId} className="truncate">
-                    <span className="font-medium text-ink">{z.label}:</span> {z.assignedMaterial!.name} (
-                    {MATERIAL_TYPE_META[z.assignedMaterial!.materialType as keyof typeof MATERIAL_TYPE_META]?.label ??
-                      z.assignedMaterial!.materialType}
-                    )
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <pre className="max-h-60 overflow-auto rounded-[var(--radius-control)] border border-line bg-surface-sunken/70 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink">
-            {brief.prompt}
-          </pre>
-        </div>
-      </Modal>
     </div>
   );
 }

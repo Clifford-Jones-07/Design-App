@@ -1,5 +1,7 @@
 import type {
+  DesignDraft,
   DesignProject,
+  DraftStatus,
   Id,
   MaterialFinish,
   MaterialStockStatus,
@@ -106,6 +108,25 @@ export interface UpdateProjectStorageInput {
   notes?: string;
 }
 
+export interface DraftAssetInput {
+  bytes: Uint8Array;
+  mimeType: string;
+  extension: ".svg" | ".png" | ".webp" | ".jpg";
+}
+
+export interface CreateDraftStorageInput {
+  projectId: Id;
+  selectedReferenceIds: Id[];
+  zoneMaterials: ZoneMaterialMapping[];
+  stylePreset: StylePreset;
+  compiledPrompt: string;
+  engineId: string;
+  status?: DraftStatus;
+  notes: string;
+  hero?: DraftAssetInput;
+  turnaroundFrames?: Array<DraftAssetInput & { angleId: Id }>;
+}
+
 export interface StoredBlob {
   /** Relative storage key (e.g. "references/<uuid>-stem.webp" or "materials/<uuid>-stem.webp"). */
   storageKey: string;
@@ -129,6 +150,12 @@ export interface BlobStore {
     mimeType: AllowedImageMimeType;
   }): Promise<StoredBlob>;
   getMaterialImage(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
+  putDraftImage(input: {
+    bytes: Uint8Array;
+    safeFilename: string;
+    mimeType: string;
+  }): Promise<StoredBlob>;
+  getDraftImage(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
   delete(storageKey: string): Promise<void>;
 }
 
@@ -157,6 +184,12 @@ export interface StorageAdapter {
   createProject(input: CreateProjectStorageInput): Promise<DesignProject>;
   updateProject(id: Id, patch: UpdateProjectStorageInput): Promise<DesignProject | null>;
   deleteProject(id: Id): Promise<boolean>;
+
+  listDrafts(projectId?: Id): Promise<DesignDraft[]>;
+  getDraft(id: Id): Promise<DesignDraft | null>;
+  createDraft(input: CreateDraftStorageInput): Promise<DesignDraft>;
+  deleteDraft(id: Id): Promise<boolean>;
+  readDraftFile(safeFilename: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
 
   close(): void;
 }
